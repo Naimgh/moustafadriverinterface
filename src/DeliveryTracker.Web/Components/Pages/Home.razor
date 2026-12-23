@@ -1,0 +1,112 @@
+@page "/"
+@inject IDbContextFactory<AppDbContext> DbFactory
+@inject OrderService OrderSvc
+@inject SettingsService SettingsSvc
+
+<PageTitle>الرئيسية - @(_companyName ?? "متابعة الطلبيات")</PageTitle>
+
+<div class="d-flex flex-wrap align-center gap-2 mb-4">
+    <h1 class="page-heading flex-grow-1">@(_companyName ?? "متابعة الطلبيات")</h1>
+
+    @if (_loading)
+    {
+        <MudProgressCircular Size="Size.Small" Indeterminate="true" />
+    }
+    else if (_dbOk)
+    {
+        <MudChip T="string" Color="Color.Success" Icon="@Icons.Material.Filled.CheckCircle" Size="Size.Small">
+            قاعدة البيانات متصلة
+        </MudChip>
+    }
+    else
+    {
+        <MudChip T="string" Color="Color.Error" Icon="@Icons.Material.Filled.Error" Size="Size.Small">
+            قاعدة البيانات غير متصلة
+        </MudChip>
+    }
+</div>
+
+@if (!_loading && !_dbOk)
+{
+    <MudAlert Severity="Severity.Error" Class="mb-4">
+        ما قدرنا نتصل بـ MySQL. تأكّد إنو MySQL شغّال وإنو سلسلة الاتصال بـ appsettings.Development.json صحيحة.
+        @if (!string.IsNullOrEmpty(_error))
+        {
+            <div class="mt-1 error-detail">@_error</div>
+        }
+    </MudAlert>
+}
+
+@* بطاقات الملخص: وحدة بالصف على الموبايل، تنتين على التابلت، أربعة على الكمبيوتر *@
+<MudGrid Spacing="2">
+    @foreach (var card in _cards)
+    {
+        <MudItem xs="12" sm="6" md="3">
+            <MudPaper Class="pa-4 stat-card" Elevation="1">
+                <div class="d-flex align-center gap-3">
+                    <MudAvatar Color="card.Color" Variant="Variant.Filled">
+                        <MudIcon Icon="@card.Icon" />
+                    </MudAvatar>
+                    <div>
+                        <MudText Typo="Typo.body2" Class="mud-text-secondary">@card.Title</MudText>
+                        <MudText Typo="Typo.h5">@(_summary is null ? "—" : card.Value(_summary))</MudText>
+                    </div>
+                </div>
+            </MudPaper>
+        </MudItem>
+    }
+</MudGrid>
+
+<MudText Typo="Typo.body2" Class="mt-4 mud-text-secondary">
+    أرقام اليوم (@OrderService.Today.ToString("yyyy-MM-dd")). الصافي = المقبوض من الطلبيات الواصلة ناقص عمولة الدرايفرية.
+</MudText>
+
+@code {
+    private bool _loading = true;
+    private bool _dbOk;
+    private string? _error;
+    private string? _companyName;
+
+    private DaySummary? _summary;
+    private GeneralSettings _settings = new();
+
+    private record StatCard(string Title, string Icon, Color Color, Func<DaySummary, string> Value);
+
+    private StatCard[] _cards => 
+    [
+        new("طلبيات اليوم", Icons.Material.Filled.Inventory2, Color.Primary, s => s.Total.ToString()),
+        new("الواصلة", Icons.Material.Filled.CheckCircle, Color.Success, s => s.Delivered.ToString()),
+        new("قيد التوصيل", Icons.Material.Filled.LocalShipping, Color.Warning, s => s.Assigned.ToString()),
+        new("الصافي المطلوب", Icons.Material.Filled.Payments, Color.Secondary, s => _settings.Money(s.Net)),
+    ];
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            await using var db = await DbFactory.CreateDbContextAsync();
+
+            // منفتح الاتصال بإيدنا بدل CanConnectAsync، حتى إذا فشل يطلع سبب الخطأ الحقيقي
+            await db.Database.OpenConnectionAsync();
+            await db.Database.CloseConnectionAsync();
+            _companyName = await db.Settings
+                .Where(s => s.Key == SettingKeys.CompanyName)
+                .Select(s => s.Value)
+                .FirstOrDefaultAsync();
+
+            _dbOk = true;
+
+            _settings = await SettingsSvc.GetAsync();
+            _summary = await OrderSvc.GetDaySummaryAsync(OrderService.Today);
+        }
+        catch (Exception ex)
+        {
+            _dbOk = false;
+            _error = ex.GetBaseException().Message;
+        }
+        finally
+        {
+            _loading = false;
+        }
+    }
+}

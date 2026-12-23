@@ -1,0 +1,25 @@
+@* شريط تنقّل ثابت تحت الشاشة - بيطلع بس على الموبايل والتابلت الصغير *@
+<nav class="bottom-nav d-flex d-md-none" aria-label="التنقّل الرئيسي">
+    @foreach (var item in NavItems.For(_isAdmin).Where(i => i.InBottomBar))
+    {
+        <NavLink class="bottom-nav-item" href="@item.Href" Match="item.Match">
+            <MudIcon Icon="@item.Icon" />
+            <span>@item.ShortTitle</span>
+        </NavLink>
+    }
+</nav>
+
+@code {
+    [CascadingParameter] private Task<AuthenticationState>? AuthState { get; set; }
+
+    private bool _isAdmin;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (AuthState is not null)
+        {
+            var state = await AuthState;
+            _isAdmin = state.User.IsInRole(AppRoles.Admin);
+        }
+    }
+}

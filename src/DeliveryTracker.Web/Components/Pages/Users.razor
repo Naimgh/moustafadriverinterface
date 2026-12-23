@@ -1,0 +1,183 @@
+@page "/users"
+@attribute [Authorize(Roles = AppRoles.Admin)]
+@using System.Security.Claims
+@inject UserService UserSvc
+@inject IDialogService Dialogs
+@inject ISnackbar Snackbar
+
+<PageTitle>المستخدمين</PageTitle>
+
+<div class="d-flex flex-wrap align-center gap-2 mb-3">
+    <h1 class="page-heading flex-grow-1">المستخدمين</h1>
+    <MudButton Variant="Variant.Filled"
+               Color="Color.Primary"
+               StartIcon="@Icons.Material.Filled.PersonAdd"
+               OnClick="AddAsync">
+        مستخدم جديد
+    </MudButton>
+</div>
+
+<MudTable T="UserRow"
+          Items="_users"
+          Breakpoint="Breakpoint.Sm"
+          Hover="true"
+          Elevation="1"
+          Loading="_loading"
+          LoadingProgressColor="Color.Primary"
+          RowClassFunc="@((u, _) => u.IsDisabled ? "row-inactive" : string.Empty)">
+    <HeaderContent>
+        <MudTh>الاسم</MudTh>
+        <MudTh>اسم المستخدم</MudTh>
+        <MudTh>الصلاحية</MudTh>
+        <MudTh>الحالة</MudTh>
+        <MudTh Style="width:1%"></MudTh>
+    </HeaderContent>
+
+    <RowTemplate>
+        <MudTd DataLabel="الاسم">
+            <span class="font-weight-bold">@context.FullName</span>
+            @if (context.Id == _currentUserId)
+            {
+                <MudChip T="string" Size="Size.Small" Variant="Variant.Text" Color="Color.Info">إنت</MudChip>
+            }
+        </MudTd>
+        <MudTd DataLabel="اسم المستخدم"><span class="ltr-text">@context.UserName</span></MudTd>
+        <MudTd DataLabel="الصلاحية">
+            <MudChip T="string" Size="Size.Small" Color="@(context.Role == AppRoles.Admin ? Color.Primary : Color.Default)">
+                @AppRoles.Label(context.Role)
+            </MudChip>
+        </MudTd>
+        <MudTd DataLabel="الحالة">
+            @if (context.IsDisabled)
+            {
+                <MudChip T="string" Size="Size.Small" Color="Color.Default">موقوف</MudChip>
+            }
+            else
+            {
+                <MudChip T="string" Size="Size.Small" Color="Color.Success">فعّال</MudChip>
+            }
+        </MudTd>
+        <MudTd DataLabel="">
+            <MudMenu Icon="@Icons.Material.Filled.MoreVert" Size="Size.Small" aria-label="خيارات">
+                <MudMenuItem Icon="@Icons.Material.Filled.Edit" OnClick="() => EditAsync(context)">تعديل الاسم والصلاحية</MudMenuItem>
+                <MudMenuItem Icon="@Icons.Material.Filled.Key" OnClick="() => ResetPasswordAsync(context)">تغيير كلمة السر</MudMenuItem>
+                @if (context.Id != _currentUserId)
+                {
+                    <MudMenuItem Icon="@(context.IsDisabled ? Icons.Material.Filled.PlayCircle : Icons.Material.Filled.Block)"
+                                 OnClick="() => ToggleDisabledAsync(context)">
+                        @(context.IsDisabled ? "تفعيل" : "إيقاف")
+                    </MudMenuItem>
+                    <MudMenuItem Icon="@Icons.Material.Filled.Delete" OnClick="() => DeleteAsync(context)">حذف</MudMenuItem>
+                }
+            </MudMenu>
+        </MudTd>
+    </RowTemplate>
+
+    <NoRecordsContent>
+        <MudText Class="pa-4 text-center">ما في مستخدمين.</MudText>
+    </NoRecordsContent>
+</MudTable>
+
+<MudText Typo="Typo.body2" Class="mt-3 mud-text-secondary">
+    المدير بيشوف كل شي. الموظف بيشوف الرئيسية، الطلبيات، البحث، والتسكير بس.
+    الإيقاف بيمنع الدخول وبيطلّع المستخدم من الأجهزة المفتوح عليها خلال دقايق.
+</MudText>
+
+@code {
+    [CascadingParameter] private Task<AuthenticationState>? AuthState { get; set; }
+
+    private List<UserRow> _users = [];
+    private bool _loading = true;
+    private string? _currentUserId;
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (AuthState is not null)
+        {
+            var state = await AuthState;
+            _currentUserId = state.User.FindFirstValue(ClaimTypes.NameIdentifier);
+        }
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        _loading = true;
+        try
+        {
+            _users = await UserSvc.GetAllAsync();
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add("ما قدرنا نحمّل المستخدمين: " + ex.GetBaseException().Message, Severity.Error);
+        }
+        finally
+        {
+            _loading = false;
+        }
+    }
+
+    private static DialogOptions Options => new() { MaxWidth = MaxWidth.Small, FullWidth = true, CloseButton = true };
+
+    private async Task AddAsync()
+    {
+        var dialog = await Dialogs.ShowAsync<UserDialog>("مستخدم جديد", new DialogParameters<UserDialog>(), Options);
+        if (await dialog.Result is { Canceled: false })
+        {
+            Snackbar.Add("انزاد المستخدم", Severity.Success);
+            await LoadAsync();
+        }
+    }
+
+    private async Task EditAsync(UserRow user)
+    {
+        var parameters = new DialogParameters<UserDialog> { { x => x.User, user } };
+        var dialog = await Dialogs.ShowAsync<UserDialog>("تعديل مستخدم", parameters, Options);
+        if (await dialog.Result is { Canceled: false })
+        {
+            Snackbar.Add("انحفظ", Severity.Success);
+            await LoadAsync();
+        }
+    }
+
+    private async Task ResetPasswordAsync(UserRow user)
+    {
+        var parameters = new DialogParameters<PasswordDialog> { { x => x.User, user } };
+        var dialog = await Dialogs.ShowAsync<PasswordDialog>("تغيير كلمة السر", parameters, Options);
+        if (await dialog.Result is { Canceled: false })
+        {
+            Snackbar.Add("تغيّرت كلمة السر", Severity.Success);
+        }
+    }
+
+    private async Task ToggleDisabledAsync(UserRow user)
+    {
+        var error = await UserSvc.SetDisabledAsync(user.Id, !user.IsDisabled, _currentUserId);
+        if (error is not null)
+        {
+            Snackbar.Add(error, Severity.Warning);
+            return;
+        }
+        Snackbar.Add(user.IsDisabled ? $"تفعّل {user.FullName}" : $"توقّف {user.FullName}", Severity.Info);
+        await LoadAsync();
+    }
+
+    private async Task DeleteAsync(UserRow user)
+    {
+        var confirmed = await Dialogs.ShowMessageBox(
+            "حذف مستخدم",
+            $"أكيد بدك تحذف {user.FullName}؟ ما فيك ترجّعه. إذا بس بدك تمنعه يفوت، استعمل الإيقاف.",
+            yesText: "حذف",
+            cancelText: "إلغاء");
+        if (confirmed != true) return;
+
+        var error = await UserSvc.DeleteAsync(user.Id, _currentUserId);
+        if (error is not null)
+        {
+            Snackbar.Add(error, Severity.Warning);
+            return;
+        }
+        Snackbar.Add($"انحذف {user.FullName}", Severity.Success);
+        await LoadAsync();
+    }
+}

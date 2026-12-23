@@ -1,0 +1,55 @@
+@page "/account/login"
+@layout AccountLayout
+@attribute [AllowAnonymous]
+@inject UserService Users
+@inject NavigationManager Nav
+
+<PageTitle>تسجيل الدخول</PageTitle>
+
+<div class="auth-card">
+    <h1 class="auth-title">تسجيل الدخول</h1>
+
+    @if (Error == "invalid")
+    {
+        <div class="auth-error">اسم المستخدم أو كلمة السر غلط.</div>
+    }
+    else if (Error == "locked")
+    {
+        <div class="auth-error">الحساب مقفول: يا إمّا موقوف من المدير، يا إمّا في محاولات غلط كتير. جرّب بعد 5 دقايق أو احكي المدير.</div>
+    }
+
+    <form method="post" action="account/signin" class="auth-form">
+        <AntiforgeryToken />
+        <input type="hidden" name="returnUrl" value="@ReturnUrl" />
+
+        <label class="auth-label" for="userName">اسم المستخدم</label>
+        <input id="userName" name="userName" class="auth-input" dir="ltr"
+               autocomplete="username" autocapitalize="none" required autofocus value="@UserName" />
+
+        <label class="auth-label" for="password">كلمة السر</label>
+        <input id="password" name="password" type="password" class="auth-input" dir="ltr"
+               autocomplete="current-password" required />
+
+        <label class="auth-check">
+            <input type="checkbox" name="rememberMe" value="true" checked />
+            تذكّرني على هالجهاز
+        </label>
+
+        <button type="submit" class="auth-button">دخول</button>
+    </form>
+</div>
+
+@code {
+    [SupplyParameterFromQuery] public string? ReturnUrl { get; set; }
+    [SupplyParameterFromQuery] public string? Error { get; set; }
+    [SupplyParameterFromQuery(Name = "user")] public string? UserName { get; set; }
+
+    protected override async Task OnInitializedAsync()
+    {
+        // أوّل مرّة: ما في مستخدمين، منروح نعمل المدير
+        if (!await Users.AnyUsersAsync())
+        {
+            Nav.NavigateTo("account/setup");
+        }
+    }
+}

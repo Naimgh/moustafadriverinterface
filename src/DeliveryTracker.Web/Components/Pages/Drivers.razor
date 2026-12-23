@@ -1,0 +1,255 @@
+@page "/drivers"
+@attribute [Authorize(Roles = AppRoles.Admin)]
+@inject DriverService DriverSvc
+@inject SettingsService SettingsSvc
+@inject IDialogService Dialogs
+@inject ISnackbar Snackbar
+
+<PageTitle>الدرايفرية</PageTitle>
+
+<div class="d-flex flex-wrap align-center gap-2 mb-3">
+    <h1 class="page-heading flex-grow-1">الدرايفرية</h1>
+    <MudButton Variant="Variant.Filled"
+               Color="Color.Primary"
+               StartIcon="@Icons.Material.Filled.PersonAdd"
+               OnClick="AddAsync">
+        درايفر جديد
+    </MudButton>
+</div>
+
+@if (!_loading)
+{
+    <div class="d-flex flex-wrap gap-2 mb-3">
+        <MudChip T="string" Color="Color.Success" Variant="Variant.Text" Icon="@Icons.Material.Filled.CheckCircle">
+            فعّال: @_drivers.Count(d => d.IsActive)
+        </MudChip>
+        <MudChip T="string" Color="Color.Default" Variant="Variant.Text" Icon="@Icons.Material.Filled.PauseCircle">
+            موقوف: @_drivers.Count(d => !d.IsActive)
+        </MudChip>
+        <MudChip T="string" Color="Color.Info" Variant="Variant.Text" Icon="@Icons.Material.Filled.Payments">
+            العمولة الافتراضية: @_settings.Money(_settings.DefaultDeliveryFee)
+        </MudChip>
+    </div>
+}
+
+<MudPaper Class="pa-2 mb-3" Elevation="0" Outlined="true">
+    <div class="d-flex flex-wrap gap-2 align-center">
+        <MudTextField @bind-Value="_search"
+                      Placeholder="بحث بالاسم أو الرقم"
+                      Adornment="Adornment.Start"
+                      AdornmentIcon="@Icons.Material.Filled.Search"
+                      Immediate="true"
+                      Clearable="true"
+                      Variant="Variant.Outlined"
+                      Margin="Margin.Dense"
+                      Class="flex-grow-1 search-box" />
+        <MudSwitch @bind-Value="_showInactive" Color="Color.Primary" Label="إظهار الموقوفين" />
+    </div>
+</MudPaper>
+
+@* على الموبايل (أصغر من Sm) الجدول بيتحوّل لبطاقات لحاله *@
+<MudTable T="Driver"
+          Items="Filtered"
+          Breakpoint="Breakpoint.Sm"
+          Hover="true"
+          Elevation="1"
+          Loading="_loading"
+          LoadingProgressColor="Color.Primary"
+          RowClassFunc="@((d, _) => d.IsActive ? string.Empty : "row-inactive")">
+    <HeaderContent>
+        <MudTh>الاسم</MudTh>
+        <MudTh>الهاتف</MudTh>
+        <MudTh>العمولة / طلبية</MudTh>
+        <MudTh>الحالة</MudTh>
+        <MudTh Style="width:1%"></MudTh>
+    </HeaderContent>
+
+    <RowTemplate>
+        <MudTd DataLabel="الاسم">
+            <div class="font-weight-bold">@context.Name</div>
+            @if (!string.IsNullOrEmpty(context.Notes))
+            {
+                <div class="mud-text-secondary text-small">@context.Notes</div>
+            }
+        </MudTd>
+        <MudTd DataLabel="الهاتف">
+            <MudLink Href="@($"tel:{context.Phone}")" Class="ltr-text">@context.Phone</MudLink>
+        </MudTd>
+        <MudTd DataLabel="العمولة / طلبية">
+            @if (context.CommissionPerOrder is decimal custom)
+            {
+                <span>@_settings.Money(custom)</span>
+                <MudChip T="string" Size="Size.Small" Color="Color.Warning" Variant="Variant.Text">خاصة</MudChip>
+            }
+            else
+            {
+                <span class="mud-text-secondary">@_settings.Money(_settings.DefaultDeliveryFee) (افتراضي)</span>
+            }
+        </MudTd>
+        <MudTd DataLabel="الحالة">
+            @if (context.IsActive)
+            {
+                <MudChip T="string" Size="Size.Small" Color="Color.Success">فعّال</MudChip>
+            }
+            else
+            {
+                <MudChip T="string" Size="Size.Small" Color="Color.Default">موقوف</MudChip>
+            }
+        </MudTd>
+        <MudTd DataLabel="">
+            <div class="d-flex gap-1 justify-end">
+                <MudTooltip Text="تعديل">
+                    <MudIconButton Icon="@Icons.Material.Filled.Edit"
+                                   Color="Color.Primary"
+                                   aria-label="تعديل"
+                                   OnClick="() => EditAsync(context)" />
+                </MudTooltip>
+                <MudTooltip Text="@(context.IsActive ? "إيقاف" : "تفعيل")">
+                    <MudIconButton Icon="@(context.IsActive ? Icons.Material.Filled.PauseCircle : Icons.Material.Filled.PlayCircle)"
+                                   Color="@(context.IsActive ? Color.Warning : Color.Success)"
+                                   aria-label="@(context.IsActive ? "إيقاف" : "تفعيل")"
+                                   OnClick="() => ToggleActiveAsync(context)" />
+                </MudTooltip>
+                <MudTooltip Text="حذف">
+                    <MudIconButton Icon="@Icons.Material.Filled.Delete"
+                                   Color="Color.Error"
+                                   aria-label="حذف"
+                                   OnClick="() => DeleteAsync(context)" />
+                </MudTooltip>
+            </div>
+        </MudTd>
+    </RowTemplate>
+
+    <NoRecordsContent>
+        <div class="pa-4 text-center">
+            @if (_drivers.Count == 0)
+            {
+                <MudText>لسا ما في درايفرية. كبّس «درايفر جديد» لتضيف أوّل واحد.</MudText>
+            }
+            else
+            {
+                <MudText>ما في نتائج للبحث.</MudText>
+            }
+        </div>
+    </NoRecordsContent>
+
+    <LoadingContent>
+        <MudText Class="pa-4">عم نحمّل...</MudText>
+    </LoadingContent>
+</MudTable>
+
+@code {
+    private List<Driver> _drivers = [];
+    private GeneralSettings _settings = new();
+    private bool _loading = true;
+    private string? _search;
+    private bool _showInactive = true;
+
+    private IEnumerable<Driver> Filtered
+    {
+        get
+        {
+            var query = _drivers.Where(d => _showInactive || d.IsActive);
+            var term = _search?.Trim();
+            if (string.IsNullOrEmpty(term)) return query;
+
+            var digits = DriverService.NormalizePhone(term).TrimStart('+');
+            return query.Where(d =>
+                d.Name.Contains(term, StringComparison.OrdinalIgnoreCase)
+                || (digits.Length > 0 && d.Phone.Contains(digits)));
+        }
+    }
+
+    protected override async Task OnInitializedAsync() => await LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        _loading = true;
+        try
+        {
+            _settings = await SettingsSvc.GetAsync();
+            _drivers = await DriverSvc.GetAllAsync();
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add("ما قدرنا نحمّل الدرايفرية: " + ex.GetBaseException().Message, Severity.Error);
+        }
+        finally
+        {
+            _loading = false;
+        }
+    }
+
+    private Task AddAsync() => OpenDialogAsync("درايفر جديد", new Driver { IsActive = true });
+
+    private Task EditAsync(Driver d) => OpenDialogAsync("تعديل درايفر", new Driver
+    {
+        Id = d.Id,
+        Name = d.Name,
+        Phone = d.Phone,
+        Notes = d.Notes,
+        CommissionPerOrder = d.CommissionPerOrder,
+        IsActive = d.IsActive,
+        CreatedAt = d.CreatedAt,
+    });
+
+    private async Task OpenDialogAsync(string title, Driver driver)
+    {
+        var parameters = new DialogParameters<DriverDialog>
+        {
+            { x => x.Driver, driver },
+            { x => x.DefaultFee, _settings.DefaultDeliveryFee },
+            { x => x.CurrencySymbol, _settings.CurrencySymbol },
+        };
+        var options = new DialogOptions { MaxWidth = MaxWidth.Small, FullWidth = true, CloseButton = true };
+
+        var dialog = await Dialogs.ShowAsync<DriverDialog>(title, parameters, options);
+        var result = await dialog.Result;
+        if (result is { Canceled: false })
+        {
+            Snackbar.Add("انحفظ الدرايفر", Severity.Success);
+            await LoadAsync();
+        }
+    }
+
+    private async Task ToggleActiveAsync(Driver d)
+    {
+        try
+        {
+            await DriverSvc.SetActiveAsync(d.Id, !d.IsActive);
+            Snackbar.Add(d.IsActive ? $"توقّف {d.Name}" : $"تفعّل {d.Name}", Severity.Info);
+            await LoadAsync();
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add("ما زبط: " + ex.GetBaseException().Message, Severity.Error);
+        }
+    }
+
+    private async Task DeleteAsync(Driver d)
+    {
+        var confirmed = await Dialogs.ShowMessageBox(
+            "حذف درايفر",
+            $"أكيد بدك تحذف {d.Name}؟ ما فيك ترجّعه. إذا بس بدك توقّفه عن الشغل، استعمل زر الإيقاف.",
+            yesText: "حذف",
+            cancelText: "إلغاء");
+
+        if (confirmed != true) return;
+
+        try
+        {
+            var error = await DriverSvc.DeleteAsync(d.Id);
+            if (error is not null)
+            {
+                Snackbar.Add(error, Severity.Warning);
+                return;
+            }
+            Snackbar.Add($"انحذف {d.Name}", Severity.Success);
+            await LoadAsync();
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add("ما قدرنا نحذف: " + ex.GetBaseException().Message, Severity.Error);
+        }
+    }
+}

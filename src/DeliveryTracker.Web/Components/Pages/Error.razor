@@ -1,0 +1,22 @@
+@page "/Error"
+@attribute [AllowAnonymous]
+@using System.Diagnostics
+
+<PageTitle>خطأ</PageTitle>
+
+<MudAlert Severity="Severity.Error">
+    <h1 class="page-heading">صار خطأ أثناء معالجة الطلب</h1>
+    @if (!string.IsNullOrEmpty(_requestId))
+    {
+        <div class="mt-1">رقم الطلب: <code>@_requestId</code></div>
+    }
+</MudAlert>
+
+@code {
+    [CascadingParameter] private HttpContext? HttpContext { get; set; }
+
+    private string? _requestId;
+
+    protected override void OnInitialized() =>
+        _requestId = Activity.Current?.Id ?? HttpContext?.TraceIdentifier;
+}

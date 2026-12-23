@@ -1,0 +1,53 @@
+@page "/account/setup"
+@layout AccountLayout
+@attribute [AllowAnonymous]
+@inject UserService Users
+@inject NavigationManager Nav
+
+<PageTitle>إعداد أوّل مرّة</PageTitle>
+
+<div class="auth-card">
+    <h1 class="auth-title">أهلا! اعمل حساب المدير</h1>
+    <p class="auth-hint">هيدي الصفحة بتطلع مرّة وحدة بس. المدير بيقدر بعدين يزيد موظفين من صفحة المستخدمين.</p>
+
+    @if (!string.IsNullOrEmpty(Error))
+    {
+        <div class="auth-error">@Error</div>
+    }
+
+    <form method="post" action="account/create-admin" class="auth-form">
+        <AntiforgeryToken />
+
+        <label class="auth-label" for="fullName">الاسم الكامل</label>
+        <input id="fullName" name="fullName" class="auth-input" required maxlength="100" value="@FullName" autofocus />
+
+        <label class="auth-label" for="userName">اسم المستخدم (إنكليزي)</label>
+        <input id="userName" name="userName" class="auth-input" dir="ltr"
+               autocomplete="username" autocapitalize="none" required minlength="3" value="@UserName" />
+
+        <label class="auth-label" for="password">كلمة السر (6 أحرف على الأقل)</label>
+        <input id="password" name="password" type="password" class="auth-input" dir="ltr"
+               autocomplete="new-password" required minlength="6" />
+
+        <label class="auth-label" for="confirm">أعد كلمة السر</label>
+        <input id="confirm" name="confirm" type="password" class="auth-input" dir="ltr"
+               autocomplete="new-password" required minlength="6" />
+
+        <button type="submit" class="auth-button">اعمل الحساب وفوت</button>
+    </form>
+</div>
+
+@code {
+    [SupplyParameterFromQuery] public string? Error { get; set; }
+    [SupplyParameterFromQuery(Name = "user")] public string? UserName { get; set; }
+    [SupplyParameterFromQuery(Name = "name")] public string? FullName { get; set; }
+
+    protected override async Task OnInitializedAsync()
+    {
+        // إذا في مستخدمين من قبل، هالصفحة مسكّرة
+        if (await Users.AnyUsersAsync())
+        {
+            Nav.NavigateTo("account/login");
+        }
+    }
+}

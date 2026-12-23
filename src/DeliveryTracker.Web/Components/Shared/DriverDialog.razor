@@ -1,0 +1,130 @@
+@using System.Globalization
+@inject DriverService DriverSvc
+
+@* نافذة إضافة / تعديل درايفر. بتحفظ بنفسها حتى تقدر تبيّن أخطاء متل الرقم المكرّر. *@
+
+<MudDialog>
+    <DialogContent>
+        <MudForm @ref="_form">
+            <MudTextField @bind-Value="Driver.Name"
+                          Label="الاسم"
+                          Required="true"
+                          RequiredError="الاسم مطلوب"
+                          MaxLength="100"
+                          AutoFocus="true"
+                          Class="mb-2" />
+
+            <MudTextField @bind-Value="Driver.Phone"
+                          Label="رقم الهاتف"
+                          Required="true"
+                          RequiredError="رقم الهاتف مطلوب"
+                          InputType="InputType.Telephone"
+                          MaxLength="30"
+                          Class="mb-2 ltr-input" />
+
+            <MudSwitch T="bool"
+                       Value="_customCommission"
+                       ValueChanged="OnCustomCommissionChanged"
+                       Color="Color.Primary"
+                       Label="عمولة خاصة لهالدرايفر" />
+
+            @if (_customCommission)
+            {
+                <MudNumericField T="decimal?"
+                                 @bind-Value="Driver.CommissionPerOrder"
+                                 Label="العمولة عن كل طلبية واصلة"
+                                 Required="true"
+                                 RequiredError="حط قيمة العمولة"
+                                 Min="0m"
+                                 Step="0.25m"
+                                 Format="0.##"
+                                 Culture="CultureInfo.InvariantCulture"
+                                 Adornment="Adornment.End"
+                                 AdornmentText="@CurrencySymbol"
+                                 Class="mb-2" />
+            }
+            else
+            {
+                <MudText Typo="Typo.body2" Class="mud-text-secondary mb-2">
+                    بيستعمل العمولة الافتراضية: @DefaultFee.ToString("0.##", CultureInfo.InvariantCulture) @CurrencySymbol عن كل طلبية واصلة.
+                </MudText>
+            }
+
+            <MudTextField @bind-Value="Driver.Notes"
+                          Label="ملاحظات"
+                          Lines="2"
+                          MaxLength="250"
+                          Class="mb-2" />
+
+            <MudSwitch @bind-Value="Driver.IsActive"
+                       Color="Color.Success"
+                       Label="@(Driver.IsActive ? "فعّال (بيستلم طلبيات)" : "موقوف")" />
+        </MudForm>
+
+        @if (_error is not null)
+        {
+            <MudAlert Severity="Severity.Error" Dense="true" Class="mt-2">@_error</MudAlert>
+        }
+    </DialogContent>
+
+    <DialogActions>
+        <MudButton OnClick="Cancel" Disabled="_saving">إلغاء</MudButton>
+        <MudButton Color="Color.Primary" Variant="Variant.Filled" OnClick="SaveAsync" Disabled="_saving">
+            @if (_saving)
+            {
+                <MudProgressCircular Size="Size.Small" Indeterminate="true" Class="mx-2" />
+            }
+            حفظ
+        </MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [CascadingParameter] private IMudDialogInstance MudDialog { get; set; } = default!;
+
+    /// <summary>نسخة من الدرايفر (أو درايفر جديد). التعديل عليها ما بيأثّر على القائمة قبل الحفظ.</summary>
+    [Parameter, EditorRequired] public Driver Driver { get; set; } = new();
+    [Parameter] public decimal DefaultFee { get; set; }
+    [Parameter] public string CurrencySymbol { get; set; } = "$";
+
+    private MudForm _form = default!;
+    private bool _customCommission;
+    private bool _saving;
+    private string? _error;
+
+    protected override void OnInitialized() =>
+        _customCommission = Driver.CommissionPerOrder is not null;
+
+    private void OnCustomCommissionChanged(bool value)
+    {
+        _customCommission = value;
+        Driver.CommissionPerOrder = value ? (Driver.CommissionPerOrder ?? DefaultFee) : null;
+    }
+
+    private void Cancel() => MudDialog.Cancel();
+
+    private async Task SaveAsync()
+    {
+        _error = null;
+        await _form.Validate();
+        if (!_form.IsValid) return;
+
+        _saving = true;
+        try
+        {
+            _error = await DriverSvc.SaveAsync(Driver);
+            if (_error is null)
+            {
+                MudDialog.Close(DialogResult.Ok(true));
+            }
+        }
+        catch (Exception ex)
+        {
+            _error = "ما قدرنا نحفظ: " + ex.GetBaseException().Message;
+        }
+        finally
+        {
+            _saving = false;
+        }
+    }
+}

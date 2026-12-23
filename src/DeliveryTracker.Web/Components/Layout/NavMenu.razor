@@ -1,0 +1,21 @@
+<MudNavMenu Class="pt-2">
+    @foreach (var item in NavItems.For(_isAdmin))
+    {
+        <MudNavLink Href="@item.Href" Match="item.Match" Icon="@item.Icon">@item.Title</MudNavLink>
+    }
+</MudNavMenu>
+
+@code {
+    [CascadingParameter] private Task<AuthenticationState>? AuthState { get; set; }
+
+    private bool _isAdmin;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (AuthState is not null)
+        {
+            var state = await AuthState;
+            _isAdmin = state.User.IsInRole(AppRoles.Admin);
+        }
+    }
+}

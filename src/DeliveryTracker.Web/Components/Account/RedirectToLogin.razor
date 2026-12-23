@@ -1,0 +1,11 @@
+@inject NavigationManager Nav
+
+@* إذا المستخدم مش داخل، منبعته لصفحة الدخول ومنرجّعه بعدين لنفس الصفحة *@
+
+@code {
+    protected override void OnInitialized()
+    {
+        var returnUrl = "/" + Nav.ToBaseRelativePath(Nav.Uri);
+        Nav.NavigateTo($"account/login?returnUrl={Uri.EscapeDataString(returnUrl)}", forceLoad: true);
+    }
+}

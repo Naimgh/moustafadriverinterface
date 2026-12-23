@@ -1,0 +1,15 @@
+bin/
+obj/
+.vs/
+.vscode/
+*.user
+*.suo
+# إعدادات فيها كلمات سر محلية (ما بتنرفع على GitHub)
+appsettings.Development.json
+appsettings.*.local.json
+
+# مفاتيح حماية الكوكيز (خاصة بكل جهاز، ما بتنرفع)
+App_Data/
+
+# ملفات الـ publish
+publish/

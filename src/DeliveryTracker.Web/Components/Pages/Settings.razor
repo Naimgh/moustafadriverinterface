@@ -1,0 +1,170 @@
+@page "/settings"
+@attribute [Authorize(Roles = AppRoles.Admin)]
+@using System.Globalization
+@inject SettingsService SettingsSvc
+@inject ISnackbar Snackbar
+
+<PageTitle>الإعدادات</PageTitle>
+
+<h1 class="page-heading mb-3">الإعدادات</h1>
+
+@if (_loading)
+{
+    <MudProgressLinear Indeterminate="true" Color="Color.Primary" />
+}
+else
+{
+    <MudForm @ref="_form">
+        <MudGrid Spacing="2">
+            <MudItem xs="12" md="6">
+                <MudPaper Class="pa-4" Elevation="1">
+                    <MudText Typo="Typo.h6" Class="mb-2">عام</MudText>
+
+                    <MudTextField @bind-Value="_model.CompanyName"
+                                  Label="اسم الشركة"
+                                  Required="true"
+                                  RequiredError="اسم الشركة مطلوب"
+                                  MaxLength="100"
+                                  Class="mb-2" />
+
+                    <div class="d-flex gap-2">
+                        <MudTextField @bind-Value="_model.CurrencyCode"
+                                      Label="رمز العملة"
+                                      HelperText="مثلاً USD أو LBP"
+                                      Required="true"
+                                      RequiredError="مطلوب"
+                                      MaxLength="10"
+                                      Class="flex-grow-1 ltr-input" />
+                        <MudTextField @bind-Value="_model.CurrencySymbol"
+                                      Label="الرمز"
+                                      HelperText="مثلاً $ أو ل.ل"
+                                      Required="true"
+                                      RequiredError="مطلوب"
+                                      MaxLength="10"
+                                      Class="flex-grow-1" />
+                    </div>
+                </MudPaper>
+            </MudItem>
+
+            <MudItem xs="12" md="6">
+                <MudPaper Class="pa-4" Elevation="1">
+                    <MudText Typo="Typo.h6" Class="mb-2">عمولة الدرايفر</MudText>
+
+                    <MudNumericField T="decimal"
+                                     @bind-Value="_model.DefaultDeliveryFee"
+                                     Label="العمولة الافتراضية عن كل طلبية واصلة"
+                                     Min="0m"
+                                     Step="0.25m"
+                                     Format="0.##"
+                                     Culture="CultureInfo.InvariantCulture"
+                                     Adornment="Adornment.End"
+                                     AdornmentText="@_model.CurrencySymbol"
+                                     Class="mb-2" />
+
+                    <MudText Typo="Typo.body2" Class="mud-text-secondary">
+                        هيدي العمولة لكل الدرايفرية، إلا اللي إلهم عمولة خاصة من صفحة الدرايفرية.
+                        التغيير بيمشي على الطلبيات الجديدة.
+                    </MudText>
+                </MudPaper>
+            </MudItem>
+
+            <MudItem xs="12" md="6">
+                <MudPaper Class="pa-4" Elevation="1">
+                    <MudText Typo="Typo.h6" Class="mb-2">الوقت</MudText>
+
+                    <MudTextField @bind-Value="_model.TimeZone"
+                                  Label="المنطقة الزمنية"
+                                  HelperText="مثلاً Asia/Beirut. منها بيتحدّد «اليوم» بالطلبيات والتسكير."
+                                  Required="true"
+                                  RequiredError="مطلوبة"
+                                  Immediate="true"
+                                  Class="mb-2 ltr-input" />
+
+                    @if (AppClock.Resolve(_model.TimeZone) is { } zone)
+                    {
+                        <MudText Typo="Typo.body2" Class="mud-text-secondary">
+                            الساعة هلّق بهالمنطقة:
+                            <b class="ltr-text">@TimeZoneInfo.ConvertTimeFromUtc(DateTime.UtcNow, zone).ToString("yyyy-MM-dd HH:mm")</b>
+                        </MudText>
+                    }
+                    else
+                    {
+                        <MudText Typo="Typo.body2" Color="Color.Error">اسم المنطقة مش معروف.</MudText>
+                    }
+                </MudPaper>
+            </MudItem>
+        </MudGrid>
+
+        <div class="d-flex justify-end mt-4">
+            <MudButton Variant="Variant.Filled"
+                       Color="Color.Primary"
+                       StartIcon="@Icons.Material.Filled.Save"
+                       OnClick="SaveAsync"
+                       Disabled="_saving">
+                حفظ الإعدادات
+            </MudButton>
+        </div>
+    </MudForm>
+
+    <MudGrid Spacing="2" Class="mt-2">
+        <MudItem xs="12" md="6">
+            <AreasManager />
+        </MudItem>
+    </MudGrid>
+}
+
+@code {
+    private MudForm _form = default!;
+    private GeneralSettings _model = new();
+    private bool _loading = true;
+    private bool _saving;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            _model = await SettingsSvc.GetAsync();
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add("ما قدرنا نقرا الإعدادات: " + ex.GetBaseException().Message, Severity.Error);
+        }
+        finally
+        {
+            _loading = false;
+        }
+    }
+
+    private async Task SaveAsync()
+    {
+        await _form.Validate();
+        if (!_form.IsValid) return;
+
+        if (AppClock.Resolve(_model.TimeZone) is null)
+        {
+            Snackbar.Add("اسم المنطقة الزمنية مش معروف. جرّب Asia/Beirut.", Severity.Warning);
+            return;
+        }
+
+        if (_model.DefaultDeliveryFee < 0)
+        {
+            Snackbar.Add("العمولة ما بتصير تكون بالسالب.", Severity.Warning);
+            return;
+        }
+
+        _saving = true;
+        try
+        {
+            await SettingsSvc.SaveAsync(_model);
+            Snackbar.Add("انحفظت الإعدادات", Severity.Success);
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add("ما قدرنا نحفظ: " + ex.GetBaseException().Message, Severity.Error);
+        }
+        finally
+        {
+            _saving = false;
+        }
+    }
+}

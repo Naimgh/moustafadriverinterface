@@ -1,0 +1,12 @@
+@* صفحة مؤقتة للأقسام اللي لسا ما انبنت *@
+<MudPaper Class="pa-6 text-center" Elevation="0" Outlined="true">
+    <MudIcon Icon="@Icon" Size="Size.Large" Color="Color.Primary" />
+    <MudText Typo="Typo.h5" Class="mt-2">@Title</MudText>
+    <MudText Typo="Typo.body2" Class="mt-2 mud-text-secondary">رح تنبني هالصفحة بالمرحلة @Phase.</MudText>
+</MudPaper>
+
+@code {
+    [Parameter, EditorRequired] public string Title { get; set; } = string.Empty;
+    [Parameter, EditorRequired] public string Icon { get; set; } = string.Empty;
+    [Parameter, EditorRequired] public int Phase { get; set; }
+}

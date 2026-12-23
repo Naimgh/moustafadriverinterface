@@ -1,0 +1,343 @@
+@page "/settlements"
+@using System.Globalization
+@inject SettlementService SettlementSvc
+@inject SettingsService SettingsSvc
+@inject IDialogService Dialogs
+@inject ISnackbar Snackbar
+@inject IJSRuntime JS
+
+<PageTitle>التسكير اليومي</PageTitle>
+
+@* بيطلع بس بالطباعة *@
+<div class="print-only print-header">
+    <div class="print-company">@_settings.CompanyName</div>
+    <div>التسكير اليومي · @DayText · طُبع @AppClock.Now.ToString("yyyy-MM-dd HH:mm")</div>
+</div>
+
+<div class="d-flex flex-wrap align-center gap-2 mb-3">
+    <h1 class="page-heading flex-grow-1">التسكير اليومي</h1>
+    <div class="d-flex gap-2 no-print">
+        <MudButton Variant="Variant.Outlined"
+                   Color="Color.Primary"
+                   StartIcon="@Icons.Material.Filled.Print"
+                   OnClick="PrintAsync"
+                   Disabled="@(_loading || _rows.Count == 0)">
+            طباعة / PDF
+        </MudButton>
+        <MudButton Variant="Variant.Outlined"
+                   Color="Color.Success"
+                   StartIcon="@Icons.Material.Filled.TableView"
+                   Href="@ExcelLink"
+                   download="@($"settlement-{DayText}.xlsx")"
+                   target="_blank"
+                   Disabled="@(_loading || _rows.Count == 0)">
+            Excel
+        </MudButton>
+    </div>
+    <div class="settle-date no-print">
+        <MudDatePicker Date="_date"
+                       DateChanged="OnDateChanged"
+                       Label="اليوم"
+                       DateFormat="yyyy-MM-dd"
+                       Variant="Variant.Outlined"
+                       Margin="Margin.Dense" />
+    </div>
+</div>
+
+@if (_loading)
+{
+    <MudProgressLinear Indeterminate="true" Color="Color.Primary" />
+}
+else if (_rows.Count == 0)
+{
+    <MudPaper Class="pa-6 text-center" Elevation="0" Outlined="true">
+        <MudIcon Icon="@Icons.Material.Filled.EventBusy" Size="Size.Large" Color="Color.Default" />
+        <MudText Class="mt-2">ما في طلبيات ولا مبالغ مدوّرة بهاليوم.</MudText>
+    </MudPaper>
+}
+else
+{
+    @* ===== مجموع الشركة لليوم ===== *@
+    <MudGrid Spacing="2" Class="mb-3">
+        <MudItem xs="6" md="3">
+            <MudPaper Class="pa-3 stat-card" Elevation="1">
+                <MudText Typo="Typo.body2" Class="mud-text-secondary">الواصلة</MudText>
+                <MudText Typo="Typo.h6">@_total.Delivered <span class="text-small mud-text-secondary">من @_total.Total</span></MudText>
+            </MudPaper>
+        </MudItem>
+        <MudItem xs="6" md="3">
+            <MudPaper Class="pa-3 stat-card" Elevation="1">
+                <MudText Typo="Typo.body2" Class="mud-text-secondary">صافي اليوم</MudText>
+                <MudText Typo="Typo.h6">@_settings.Money(_rows.Sum(r => r.DayNet))</MudText>
+                <MudText Typo="Typo.caption" Class="mud-text-secondary">
+                    مقبوض @_settings.Money(_total.DeliveredAmount) − عمولة @_settings.Money(_total.DeliveredCommission)
+                </MudText>
+            </MudPaper>
+        </MudItem>
+        <MudItem xs="6" md="3">
+            <MudPaper Class="pa-3 stat-card" Elevation="1">
+                <MudText Typo="Typo.body2" Class="mud-text-secondary">استلمنا</MudText>
+                <MudText Typo="Typo.h6">@_settings.Money(_rows.Where(r => r.IsSettled).Sum(r => r.Settled!.AmountReceived))</MudText>
+                <MudText Typo="Typo.caption" Class="mud-text-secondary">
+                    مسكّر @_rows.Count(r => r.IsSettled) من @_rows.Count
+                </MudText>
+            </MudPaper>
+        </MudItem>
+        <MudItem xs="6" md="3">
+            <MudPaper Class="pa-3 stat-card stat-net" Elevation="1">
+                <MudText Typo="Typo.body2">لسا مطلوب</MudText>
+                <MudText Typo="Typo.h6" Class="font-weight-bold">@_settings.Money(Outstanding)</MudText>
+                <MudText Typo="Typo.caption">مع المدوّر والنواقص</MudText>
+            </MudPaper>
+        </MudItem>
+    </MudGrid>
+
+    @if (_rows.Any(r => r.HasOpenOrders && !r.IsSettled))
+    {
+        <MudAlert Severity="Severity.Warning" Dense="true" Class="mb-3">
+            في درايفرية عندهم طلبيات لسا قيد التوصيل (عليهم ⚠). ما بيتسكّروا لحدّ ما تتسكّر طلبياتهم (وصلت أو رجعت).
+        </MudAlert>
+    }
+
+    @* ===== سطر لكل درايفر. على الموبايل بيصير بطاقة ===== *@
+    <MudTable T="SettlementRow"
+              Items="_rows"
+              Breakpoint="Breakpoint.Sm"
+              Hover="true"
+              Elevation="1"
+              RowClassFunc="@((r, _) => r.IsSettled ? "row-settled" : string.Empty)">
+        <HeaderContent>
+            <MudTh>الدرايفر</MudTh>
+            <MudTh>وصلت / رجعت</MudTh>
+            <MudTh>المقبوض</MudTh>
+            <MudTh>عمولته</MudTh>
+            <MudTh>المدوّر</MudTh>
+            <MudTh>المطلوب منه</MudTh>
+            <MudTh>التسكير</MudTh>
+            <MudTh Style="width:1%" Class="no-print"></MudTh>
+        </HeaderContent>
+
+        <RowTemplate>
+            <MudTd DataLabel="الدرايفر">
+                <div class="font-weight-bold">
+                    @if (context.HasOpenOrders && !context.IsSettled)
+                    {
+                        <span title="عنده طلبيات قيد التوصيل">⚠ </span>
+                    }
+                    @context.DriverName
+                </div>
+                @if (!string.IsNullOrEmpty(context.DriverPhone))
+                {
+                    <MudLink Href="@($"tel:{context.DriverPhone}")" Class="ltr-text text-small">@context.DriverPhone</MudLink>
+                }
+                @if (context.Summary.Assigned > 0)
+                {
+                    <div class="text-small order-note">@context.Summary.Assigned قيد التوصيل</div>
+                }
+            </MudTd>
+            <MudTd DataLabel="وصلت / رجعت">@context.Summary.Delivered / @context.Summary.Returned</MudTd>
+            <MudTd DataLabel="المقبوض">@_settings.Money(context.Settled?.CollectedAmount ?? context.Summary.DeliveredAmount)</MudTd>
+            <MudTd DataLabel="عمولته">@_settings.Money(context.Settled?.Commission ?? context.Summary.DeliveredCommission)</MudTd>
+            <MudTd DataLabel="المدوّر">
+                @if (context.Carried == 0)
+                {
+                    <span class="mud-text-secondary">—</span>
+                }
+                else
+                {
+                    <span class="@(context.Carried > 0 ? "balance-owed" : "balance-credit")">
+                        @(context.Carried > 0 ? "عليه" : "إلو") @_settings.Money(Math.Abs(context.Carried))
+                    </span>
+                }
+            </MudTd>
+            <MudTd DataLabel="المطلوب منه">
+                <span class="settle-net">@_settings.Money(context.Due)</span>
+            </MudTd>
+            <MudTd DataLabel="التسكير">
+                @if (context.Settled is { } s)
+                {
+                    <div>
+                        <MudChip T="string" Size="Size.Small" Color="Color.Success" Icon="@Icons.Material.Filled.Lock">
+                            سلّم @_settings.Money(s.AmountReceived)
+                        </MudChip>
+                    </div>
+                    @if (s.Balance > 0)
+                    {
+                        <div class="text-small balance-owed">ناقص @_settings.Money(s.Balance) (بيتدوّر)</div>
+                    }
+                    else if (s.Balance < 0)
+                    {
+                        <div class="text-small balance-credit">زايد @_settings.Money(-s.Balance) (إلو)</div>
+                    }
+                    <div class="text-small mud-text-secondary">@s.SettledBy · @AppClock.ToLocal(s.SettledAt).ToString("HH:mm")</div>
+                    @if (!string.IsNullOrEmpty(s.Notes))
+                    {
+                        <div class="text-small order-note">📝 @s.Notes</div>
+                    }
+                }
+                else
+                {
+                    <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined">مش مسكّر</MudChip>
+                }
+            </MudTd>
+            <MudTd DataLabel="" Class="no-print">
+                <div class="d-flex gap-1 justify-end align-center flex-nowrap">
+                    @if (_isAdmin && !context.IsSettled)
+                    {
+                        <MudButton Size="Size.Small"
+                                   Variant="Variant.Filled"
+                                   Color="Color.Primary"
+                                   StartIcon="@Icons.Material.Filled.PointOfSale"
+                                   Disabled="context.HasOpenOrders"
+                                   OnClick="() => SettleAsync(context)">
+                            سكّر
+                        </MudButton>
+                    }
+                    @if (_isAdmin && context.CanReopen)
+                    {
+                        <MudButton Size="Size.Small"
+                                   Variant="Variant.Text"
+                                   Color="Color.Warning"
+                                   StartIcon="@Icons.Material.Filled.LockOpen"
+                                   OnClick="() => ReopenAsync(context)">
+                            افتح
+                        </MudButton>
+                    }
+                    <MudButton Size="Size.Small"
+                               Variant="Variant.Outlined"
+                               Color="Color.Primary"
+                               EndIcon="@Icons.Material.Filled.OpenInNew"
+                               Href="@OrdersLink(context)">
+                        طلبياته
+                    </MudButton>
+                </div>
+            </MudTd>
+        </RowTemplate>
+    </MudTable>
+
+    <MudText Typo="Typo.body2" Class="mt-3 mud-text-secondary">
+        المطلوب = (المقبوض من الواصلة − عمولته) + المدوّر من قبل. الطلبيات الراجعة ما بتنحسب.
+        الناقص بيتدوّر عليه للتسكير الجاي، والزايد بينحسبلو.
+        @if (!_isAdmin)
+        {
+            <span>التسكير والفتح للمدير بس.</span>
+        }
+    </MudText>
+}
+
+@code {
+    [CascadingParameter] private Task<AuthenticationState>? AuthState { get; set; }
+
+    private DateTime? _date = OrderService.Today;
+    private List<SettlementRow> _rows = [];
+    private DaySummary _total = DaySummary.From([]);
+    private GeneralSettings _settings = new();
+    private bool _loading = true;
+    private bool _isAdmin;
+    private string _userName = string.Empty;
+
+    /// <summary>لسا مطلوب: المطلوب من غير المسكّرين + النواقص (أو الزوايد) من المسكّرين.</summary>
+    private decimal Outstanding =>
+        _rows.Sum(r => r.Settled is { } s ? s.Balance : r.Due);
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (AuthState is not null)
+        {
+            var state = await AuthState;
+            _isAdmin = state.User.IsInRole(AppRoles.Admin);
+            _userName = state.User.Identity?.Name ?? string.Empty;
+        }
+
+        try
+        {
+            _settings = await SettingsSvc.GetAsync();
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add("ما قدرنا نقرا الإعدادات: " + ex.GetBaseException().Message, Severity.Error);
+        }
+        await LoadAsync();
+    }
+
+    private async Task OnDateChanged(DateTime? date)
+    {
+        _date = date ?? OrderService.Today;
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        _loading = true;
+        try
+        {
+            _rows = await SettlementSvc.GetDayAsync(_date ?? OrderService.Today);
+            _total = new DaySummary(
+                _rows.Sum(r => r.Summary.Total),
+                _rows.Sum(r => r.Summary.Assigned),
+                _rows.Sum(r => r.Summary.Delivered),
+                _rows.Sum(r => r.Summary.Returned),
+                _rows.Sum(r => r.Summary.DeliveredAmount),
+                _rows.Sum(r => r.Summary.DeliveredCommission));
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add("ما قدرنا نحسب التسكير: " + ex.GetBaseException().Message, Severity.Error);
+        }
+        finally
+        {
+            _loading = false;
+        }
+    }
+
+    private async Task SettleAsync(SettlementRow row)
+    {
+        var parameters = new DialogParameters<SettleDialog>
+        {
+            { x => x.Row, row },
+            { x => x.Day, (_date ?? OrderService.Today).Date },
+            { x => x.CurrencySymbol, _settings.CurrencySymbol },
+            { x => x.SettledBy, _userName },
+        };
+        var options = new DialogOptions { MaxWidth = MaxWidth.ExtraSmall, FullWidth = true, CloseButton = true };
+
+        var dialog = await Dialogs.ShowAsync<SettleDialog>("تسكير درايفر", parameters, options);
+        if (await dialog.Result is { Canceled: false })
+        {
+            Snackbar.Add($"تسكّر {row.DriverName}", Severity.Success);
+            await LoadAsync();
+        }
+    }
+
+    private async Task ReopenAsync(SettlementRow row)
+    {
+        var confirmed = await Dialogs.ShowMessageBox(
+            "فتح التسكير",
+            $"أكيد بدك تفتح تسكير {row.DriverName}؟ المبلغ المسجّل بينمحى وطلبياته بهاليوم بيرجعوا ينفتحوا للتعديل. بعدين لازم تسكّره من جديد.",
+            yesText: "افتح",
+            cancelText: "إلغاء");
+        if (confirmed != true) return;
+
+        var error = await SettlementSvc.ReopenAsync(row.DriverId, (_date ?? OrderService.Today).Date);
+        if (error is not null)
+        {
+            Snackbar.Add(error, Severity.Warning);
+            return;
+        }
+        Snackbar.Add($"انفتح تسكير {row.DriverName}", Severity.Info);
+        await LoadAsync();
+    }
+
+    private string DayText => (_date ?? OrderService.Today).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+
+    private string ExcelLink => $"export/settlement?date={DayText}";
+
+    // نافذة الطباعة تبع المتصفح: منها «حفظ كـ PDF» كمان
+    private async Task PrintAsync() => await JS.InvokeVoidAsync("print");
+
+    private string OrdersLink(SettlementRow row)
+    {
+        var day = (_date ?? OrderService.Today).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+        return $"orders?date={day}&driver={row.DriverId}";
+    }
+}

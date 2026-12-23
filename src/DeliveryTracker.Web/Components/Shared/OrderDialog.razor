@@ -1,0 +1,203 @@
+@using System.Globalization
+@inject OrderService OrderSvc
+@inject ISnackbar Snackbar
+
+@* نافذة زيادة / تعديل طلبية. «حفظ وزيد غيرها» بتخلّي نفس الدرايفر والتاريخ وبتفضّي الباقي. *@
+
+<MudDialog>
+    <DialogContent>
+        <MudForm @ref="_form">
+            <MudGrid Spacing="2">
+                <MudItem xs="12" sm="6">
+                    <MudTextField @bind-Value="_order.CustomerPhone"
+                                  Label="هاتف الزبون"
+                                  Required="true"
+                                  RequiredError="رقم الهاتف مطلوب"
+                                  InputType="InputType.Telephone"
+                                  MaxLength="30"
+                                  AutoFocus="true"
+                                  Class="ltr-input" />
+                </MudItem>
+                <MudItem xs="12" sm="6">
+                    <MudTextField @bind-Value="_order.CustomerName"
+                                  Label="اسم الزبون"
+                                  MaxLength="100" />
+                </MudItem>
+
+                <MudItem xs="12" sm="6">
+                    <MudSelect T="int?"
+                               @bind-Value="_areaId"
+                               Label="المنطقة"
+                               Required="true"
+                               RequiredError="اختار المنطقة"
+                               AnchorOrigin="Origin.BottomCenter">
+                        @foreach (var area in Areas)
+                        {
+                            <MudSelectItem T="int?" Value="@((int?)area.Id)">@area.Name</MudSelectItem>
+                        }
+                    </MudSelect>
+                </MudItem>
+                <MudItem xs="12" sm="6">
+                    <MudNumericField T="decimal?"
+                                     @bind-Value="_amount"
+                                     Label="المبلغ اللي بينقبض"
+                                     Required="true"
+                                     RequiredError="حط المبلغ"
+                                     Min="0m"
+                                     Format="0.##"
+                                     Culture="CultureInfo.InvariantCulture"
+                                     HideSpinButtons="true"
+                                     Adornment="Adornment.End"
+                                     AdornmentText="@CurrencySymbol" />
+                </MudItem>
+
+                <MudItem xs="12">
+                    <MudTextField @bind-Value="_order.Address"
+                                  Label="العنوان"
+                                  MaxLength="250" />
+                </MudItem>
+
+                <MudItem xs="12" sm="6">
+                    <MudSelect T="int?"
+                               @bind-Value="_driverId"
+                               Label="الدرايفر"
+                               Required="true"
+                               RequiredError="اختار الدرايفر"
+                               AnchorOrigin="Origin.BottomCenter">
+                        @foreach (var driver in Drivers)
+                        {
+                            <MudSelectItem T="int?" Value="@((int?)driver.Id)">
+                                @(driver.IsActive ? driver.Name : driver.Name + " (موقوف)")
+                            </MudSelectItem>
+                        }
+                    </MudSelect>
+                </MudItem>
+                <MudItem xs="12" sm="6">
+                    <MudTextField @bind-Value="_order.Reference"
+                                  Label="رقم الطلبية / المرجع"
+                                  MaxLength="50" />
+                </MudItem>
+
+                @if (!IsNew)
+                {
+                    <MudItem xs="12" sm="6">
+                        <MudSelect T="OrderStatus" @bind-Value="_order.Status" Label="الحالة">
+                            @foreach (var status in OrderStatusInfo.All)
+                            {
+                                <MudSelectItem T="OrderStatus" Value="status">@OrderStatusInfo.Label(status)</MudSelectItem>
+                            }
+                        </MudSelect>
+                    </MudItem>
+                    <MudItem xs="12" sm="6">
+                        <MudDatePicker @bind-Date="_date" Label="اليوم" DateFormat="yyyy-MM-dd" />
+                    </MudItem>
+                }
+
+                <MudItem xs="12">
+                    <MudTextField @bind-Value="_order.Notes"
+                                  Label="ملاحظات"
+                                  MaxLength="250" />
+                </MudItem>
+            </MudGrid>
+        </MudForm>
+
+        @if (_error is not null)
+        {
+            <MudAlert Severity="Severity.Error" Dense="true" Class="mt-2">@_error</MudAlert>
+        }
+    </DialogContent>
+
+    <DialogActions>
+        <MudButton OnClick="Close" Disabled="_saving">@(_savedCount > 0 ? "سكّر" : "إلغاء")</MudButton>
+        @if (IsNew)
+        {
+            <MudButton Color="Color.Primary" Variant="Variant.Outlined" OnClick="() => SaveAsync(true)" Disabled="_saving">
+                حفظ وزيد غيرها
+            </MudButton>
+        }
+        <MudButton Color="Color.Primary" Variant="Variant.Filled" OnClick="() => SaveAsync(false)" Disabled="_saving">
+            حفظ
+        </MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [CascadingParameter] private IMudDialogInstance MudDialog { get; set; } = default!;
+
+    /// <summary>نسخة من الطلبية (أو طلبية جديدة فيها التاريخ والدرايفر الافتراضي).</summary>
+    [Parameter, EditorRequired] public Order Order { get; set; } = new();
+    [Parameter] public IReadOnlyList<Area> Areas { get; set; } = [];
+    [Parameter] public IReadOnlyList<Driver> Drivers { get; set; } = [];
+    [Parameter] public string CurrencySymbol { get; set; } = "$";
+    [Parameter] public bool IsNew { get; set; }
+
+    private MudForm _form = default!;
+    private Order _order = new();
+    private int? _areaId;
+    private int? _driverId;
+    private decimal? _amount;
+    private DateTime? _date;
+    private bool _saving;
+    private int _savedCount;
+    private string? _error;
+
+    protected override void OnInitialized()
+    {
+        _order = Order;
+        _areaId = _order.AreaId > 0 ? _order.AreaId : null;
+        _driverId = _order.DriverId > 0 ? _order.DriverId : null;
+        _amount = IsNew ? null : _order.Amount;
+        _date = _order.OrderDate;
+    }
+
+    private void Close()
+    {
+        if (_savedCount > 0)
+            MudDialog.Close(DialogResult.Ok(_savedCount));
+        else
+            MudDialog.Cancel();
+    }
+
+    private async Task SaveAsync(bool addAnother)
+    {
+        _error = null;
+        await _form.Validate();
+        if (!_form.IsValid) return;
+
+        _order.AreaId = _areaId ?? 0;
+        _order.DriverId = _driverId ?? 0;
+        _order.Amount = _amount ?? 0;
+        _order.OrderDate = (_date ?? _order.OrderDate).Date;
+
+        _saving = true;
+        try
+        {
+            _error = await OrderSvc.SaveAsync(_order);
+            if (_error is not null) return;
+
+            _savedCount++;
+            if (addAnother)
+            {
+                Snackbar.Add($"انحفظت ({_savedCount}). زيد اللي بعدها", Severity.Success);
+
+                // منخلّي التاريخ والدرايفر، ومنفضّي الباقي
+                _order = new Order { OrderDate = _order.OrderDate };
+                _areaId = null;
+                _amount = null;
+                _form.ResetValidation();
+            }
+            else
+            {
+                MudDialog.Close(DialogResult.Ok(_savedCount));
+            }
+        }
+        catch (Exception ex)
+        {
+            _error = "ما قدرنا نحفظ: " + ex.GetBaseException().Message;
+        }
+        finally
+        {
+            _saving = false;
+        }
+    }
+}

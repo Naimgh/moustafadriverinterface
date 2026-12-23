@@ -1,0 +1,194 @@
+@inject AreaService AreaSvc
+@inject IDialogService Dialogs
+@inject ISnackbar Snackbar
+
+@* إدارة قائمة المناطق: زيادة، تغيير اسم، إيقاف/تفعيل، حذف (إذا ما عليها طلبيات) *@
+
+<MudPaper Class="pa-4" Elevation="1">
+    <MudText Typo="Typo.h6" Class="mb-2">المناطق</MudText>
+
+    <div class="d-flex gap-2 align-center mb-3">
+        <MudTextField @bind-Value="_newName"
+                      Placeholder="اسم منطقة جديدة"
+                      Immediate="true"
+                      Variant="Variant.Outlined"
+                      Margin="Margin.Dense"
+                      MaxLength="100"
+                      OnKeyDown="OnNewKeyDown"
+                      Class="flex-grow-1" />
+        <MudButton Variant="Variant.Filled"
+                   Color="Color.Primary"
+                   StartIcon="@Icons.Material.Filled.Add"
+                   OnClick="AddAsync"
+                   Disabled="@(_busy || string.IsNullOrWhiteSpace(_newName))">
+            زيد
+        </MudButton>
+    </div>
+
+    @if (_loading)
+    {
+        <MudProgressLinear Indeterminate="true" />
+    }
+    else if (_areas.Count == 0)
+    {
+        <MudText Typo="Typo.body2" Class="mud-text-secondary">لسا ما في مناطق. زيد أوّل منطقة فوق.</MudText>
+    }
+    else
+    {
+        <div class="areas-list">
+            @foreach (var area in _areas)
+            {
+                <div class="area-row d-flex align-center gap-1">
+                    @if (_editingId == area.Id)
+                    {
+                        <MudTextField @bind-Value="_editName"
+                                      Immediate="true"
+                                      Variant="Variant.Outlined"
+                                      Margin="Margin.Dense"
+                                      MaxLength="100"
+                                      AutoFocus="true"
+                                      OnKeyDown="OnEditKeyDown"
+                                      Class="flex-grow-1" />
+                        <MudIconButton Icon="@Icons.Material.Filled.Check" Color="Color.Success" aria-label="حفظ" OnClick="SaveEditAsync" Disabled="_busy" />
+                        <MudIconButton Icon="@Icons.Material.Filled.Close" aria-label="إلغاء" OnClick="CancelEdit" />
+                    }
+                    else
+                    {
+                        <span class="flex-grow-1 @(area.IsActive ? "" : "area-inactive")">
+                            @area.Name
+                            @if (!area.IsActive)
+                            {
+                                <span class="text-small"> (موقوفة)</span>
+                            }
+                        </span>
+                        <MudIconButton Icon="@Icons.Material.Filled.Edit" Size="Size.Small" Color="Color.Primary" aria-label="تغيير الاسم" OnClick="() => StartEdit(area)" />
+                        <MudIconButton Icon="@(area.IsActive ? Icons.Material.Filled.PauseCircle : Icons.Material.Filled.PlayCircle)"
+                                       Size="Size.Small"
+                                       Color="@(area.IsActive ? Color.Warning : Color.Success)"
+                                       aria-label="@(area.IsActive ? "إيقاف" : "تفعيل")"
+                                       OnClick="() => ToggleAsync(area)" />
+                        <MudIconButton Icon="@Icons.Material.Filled.Delete" Size="Size.Small" Color="Color.Error" aria-label="حذف" OnClick="() => DeleteAsync(area)" />
+                    }
+                </div>
+            }
+        </div>
+    }
+</MudPaper>
+
+@code {
+    private List<Area> _areas = [];
+    private bool _loading = true;
+    private bool _busy;
+    private string? _newName;
+    private int _editingId;
+    private string? _editName;
+
+    protected override async Task OnInitializedAsync() => await LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        try
+        {
+            _areas = await AreaSvc.GetAllAsync();
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add("ما قدرنا نحمّل المناطق: " + ex.GetBaseException().Message, Severity.Error);
+        }
+        finally
+        {
+            _loading = false;
+        }
+    }
+
+    private async Task OnNewKeyDown(KeyboardEventArgs e)
+    {
+        if (e.Key == "Enter") await AddAsync();
+    }
+
+    private async Task OnEditKeyDown(KeyboardEventArgs e)
+    {
+        if (e.Key == "Enter") await SaveEditAsync();
+        else if (e.Key == "Escape") CancelEdit();
+    }
+
+    private async Task AddAsync()
+    {
+        if (_busy || string.IsNullOrWhiteSpace(_newName)) return;
+        _busy = true;
+        try
+        {
+            var error = await AreaSvc.SaveAsync(0, _newName);
+            if (error is not null)
+            {
+                Snackbar.Add(error, Severity.Warning);
+                return;
+            }
+            Snackbar.Add($"انزادت «{_newName.Trim()}»", Severity.Success);
+            _newName = null;
+            await LoadAsync();
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    private void StartEdit(Area area)
+    {
+        _editingId = area.Id;
+        _editName = area.Name;
+    }
+
+    private void CancelEdit()
+    {
+        _editingId = 0;
+        _editName = null;
+    }
+
+    private async Task SaveEditAsync()
+    {
+        if (_busy || _editingId == 0) return;
+        _busy = true;
+        try
+        {
+            var error = await AreaSvc.SaveAsync(_editingId, _editName);
+            if (error is not null)
+            {
+                Snackbar.Add(error, Severity.Warning);
+                return;
+            }
+            CancelEdit();
+            await LoadAsync();
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    private async Task ToggleAsync(Area area)
+    {
+        await AreaSvc.SetActiveAsync(area.Id, !area.IsActive);
+        await LoadAsync();
+    }
+
+    private async Task DeleteAsync(Area area)
+    {
+        var confirmed = await Dialogs.ShowMessageBox(
+            "حذف منطقة",
+            $"أكيد بدك تحذف «{area.Name}»؟",
+            yesText: "حذف",
+            cancelText: "إلغاء");
+        if (confirmed != true) return;
+
+        var error = await AreaSvc.DeleteAsync(area.Id);
+        if (error is not null)
+        {
+            Snackbar.Add(error, Severity.Warning);
+            return;
+        }
+        Snackbar.Add($"انحذفت «{area.Name}»", Severity.Success);
+        await LoadAsync();
+    }
+}

@@ -1,0 +1,245 @@
+@page "/search"
+@using System.Globalization
+@inject OrderService OrderSvc
+@inject DriverService DriverSvc
+@inject AreaService AreaSvc
+@inject SettingsService SettingsSvc
+@inject ISnackbar Snackbar
+
+<PageTitle>بحث سريع</PageTitle>
+
+<h1 class="page-heading mb-3">بحث سريع</h1>
+
+@* ===== شروط البحث ===== *@
+<MudPaper Class="pa-3 mb-3" Elevation="0" Outlined="true">
+    <MudTextField @bind-Value="_criteria.Text"
+                  Placeholder="رقم هاتف (أو جزء منه)، اسم زبون، أو رقم طلبية"
+                  Adornment="Adornment.Start"
+                  AdornmentIcon="@Icons.Material.Filled.Search"
+                  Immediate="true"
+                  DebounceInterval="500"
+                  OnDebounceIntervalElapsed="OnTextChanged"
+                  Clearable="true"
+                  OnClearButtonClick="ClearTextAsync"
+                  AutoFocus="true"
+                  Variant="Variant.Outlined"
+                  Class="mb-2" />
+
+    <MudGrid Spacing="2">
+        <MudItem xs="6" md="3">
+            <MudSelect T="int" Value="_criteria.AreaId" ValueChanged="OnAreaChanged"
+                       Label="المنطقة" Variant="Variant.Outlined" Margin="Margin.Dense">
+                <MudSelectItem T="int" Value="0">كل المناطق</MudSelectItem>
+                @foreach (var a in _areas)
+                {
+                    <MudSelectItem T="int" Value="a.Id">@a.Name</MudSelectItem>
+                }
+            </MudSelect>
+        </MudItem>
+        <MudItem xs="6" md="3">
+            <MudSelect T="int" Value="_criteria.DriverId" ValueChanged="OnDriverChanged"
+                       Label="الدرايفر" Variant="Variant.Outlined" Margin="Margin.Dense">
+                <MudSelectItem T="int" Value="0">كل الدرايفرية</MudSelectItem>
+                @foreach (var d in _drivers)
+                {
+                    <MudSelectItem T="int" Value="d.Id">@d.Name</MudSelectItem>
+                }
+            </MudSelect>
+        </MudItem>
+        <MudItem xs="12" md="2">
+            <MudSelect T="int" Value="_statusFilter" ValueChanged="OnStatusChanged"
+                       Label="الحالة" Variant="Variant.Outlined" Margin="Margin.Dense">
+                <MudSelectItem T="int" Value="0">الكل</MudSelectItem>
+                @foreach (var s in OrderStatusInfo.All)
+                {
+                    <MudSelectItem T="int" Value="(int)s">@OrderStatusInfo.Label(s)</MudSelectItem>
+                }
+            </MudSelect>
+        </MudItem>
+        <MudItem xs="6" md="2">
+            <MudDatePicker Date="_criteria.From" DateChanged="OnFromChanged"
+                           Label="من" DateFormat="yyyy-MM-dd" Clearable="true"
+                           Variant="Variant.Outlined" Margin="Margin.Dense" />
+        </MudItem>
+        <MudItem xs="6" md="2">
+            <MudDatePicker Date="_criteria.To" DateChanged="OnToChanged"
+                           Label="لـ" DateFormat="yyyy-MM-dd" Clearable="true"
+                           Variant="Variant.Outlined" Margin="Margin.Dense" />
+        </MudItem>
+    </MudGrid>
+</MudPaper>
+
+@if (_searching)
+{
+    <MudProgressLinear Indeterminate="true" Color="Color.Primary" Class="mb-3" />
+}
+
+@if (_result is null)
+{
+    <MudPaper Class="pa-6 text-center" Elevation="0" Outlined="true">
+        <MudIcon Icon="@Icons.Material.Filled.ManageSearch" Size="Size.Large" Color="Color.Primary" />
+        <MudText Class="mt-2">اكتب رقم هاتف أو اسم، أو اختار منطقة، والنتائج بتطلع من كل الأيام.</MudText>
+        <MudText Typo="Typo.body2" Class="mud-text-secondary mt-1">رقم الهاتف لازم يكون 3 أرقام على الأقل.</MudText>
+    </MudPaper>
+}
+else
+{
+    @* ===== ملخّص كل النتائج (بالرقم: تاريخ الزبون) ===== *@
+    <div class="d-flex flex-wrap gap-2 mb-3">
+        <MudChip T="string" Variant="Variant.Text" Color="Color.Primary">لقينا: @_result.TotalCount</MudChip>
+        <MudChip T="string" Variant="Variant.Text" Color="Color.Success">وصلت: @_result.Summary.Delivered</MudChip>
+        <MudChip T="string" Variant="Variant.Text" Color="Color.Error">رجعت: @_result.Summary.Returned</MudChip>
+        <MudChip T="string" Variant="Variant.Text" Color="Color.Warning">قيد التوصيل: @_result.Summary.Assigned</MudChip>
+        <MudChip T="string" Variant="Variant.Text" Color="Color.Secondary">
+            مقبوض: @_settings.Money(_result.Summary.DeliveredAmount)
+        </MudChip>
+    </div>
+
+    @if (_result.TotalCount > _result.Items.Count)
+    {
+        <MudAlert Severity="Severity.Info" Dense="true" Class="mb-3">
+            عم نعرض أحدث @_result.Items.Count من أصل @_result.TotalCount. ضيّق البحث بالتاريخ أو المنطقة لتشوف الباقي.
+        </MudAlert>
+    }
+
+    <MudTable T="Order"
+              Items="_result.Items"
+              Breakpoint="Breakpoint.Sm"
+              Hover="true"
+              Dense="true"
+              Elevation="1">
+        <HeaderContent>
+            <MudTh>اليوم</MudTh>
+            <MudTh>الزبون</MudTh>
+            <MudTh>المنطقة</MudTh>
+            <MudTh>المبلغ</MudTh>
+            <MudTh>الدرايفر</MudTh>
+            <MudTh>الحالة</MudTh>
+            <MudTh Style="width:1%"></MudTh>
+        </HeaderContent>
+
+        <RowTemplate>
+            <MudTd DataLabel="اليوم" Class="ltr-text">@Day(context.OrderDate)</MudTd>
+            <MudTd DataLabel="الزبون">
+                <div class="font-weight-bold">@(context.CustomerName ?? "—")</div>
+                <MudLink Href="@($"tel:{context.CustomerPhone}")" Class="ltr-text">@context.CustomerPhone</MudLink>
+                @if (!string.IsNullOrEmpty(context.Reference))
+                {
+                    <span class="mud-text-secondary text-small"> · #@context.Reference</span>
+                }
+            </MudTd>
+            <MudTd DataLabel="المنطقة">
+                <div>@context.Area?.Name</div>
+                @if (!string.IsNullOrEmpty(context.Address))
+                {
+                    <div class="mud-text-secondary text-small">@context.Address</div>
+                }
+            </MudTd>
+            <MudTd DataLabel="المبلغ">@_settings.Money(context.Amount)</MudTd>
+            <MudTd DataLabel="الدرايفر">@context.Driver?.Name</MudTd>
+            <MudTd DataLabel="الحالة">
+                <MudChip T="string" Size="Size.Small" Color="@OrderStatusInfo.ColorOf(context.Status)">
+                    @OrderStatusInfo.Label(context.Status)
+                </MudChip>
+            </MudTd>
+            <MudTd DataLabel="">
+                <MudButton Size="Size.Small"
+                           Variant="Variant.Outlined"
+                           Color="Color.Primary"
+                           EndIcon="@Icons.Material.Filled.OpenInNew"
+                           Href="@OpenLink(context)">
+                    فتح
+                </MudButton>
+            </MudTd>
+        </RowTemplate>
+
+        <NoRecordsContent>
+            <MudText Class="pa-4 text-center">ما لقينا شي.</MudText>
+        </NoRecordsContent>
+    </MudTable>
+}
+
+@code {
+    private readonly OrderSearchCriteria _criteria = new();
+    private int _statusFilter;
+    private OrderSearchResult? _result;
+    private bool _searching;
+
+    private List<Area> _areas = [];
+    private List<Driver> _drivers = [];
+    private GeneralSettings _settings = new();
+
+    /// <summary>حتى إذا بحث قديم خلص بعد بحث أجدد، ما يغطّي عليه.</summary>
+    private int _searchVersion;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            _settings = await SettingsSvc.GetAsync();
+            _areas = await AreaSvc.GetAllAsync();
+            _drivers = await DriverSvc.GetAllAsync();
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add("ما قدرنا نحمّل القوائم: " + ex.GetBaseException().Message, Severity.Error);
+        }
+    }
+
+    private Task OnTextChanged(string? _) => SearchAsync();
+
+    private Task ClearTextAsync()
+    {
+        _criteria.Text = null;
+        return SearchAsync();
+    }
+
+    private Task OnAreaChanged(int id) { _criteria.AreaId = id; return SearchAsync(); }
+    private Task OnDriverChanged(int id) { _criteria.DriverId = id; return SearchAsync(); }
+    private Task OnFromChanged(DateTime? d) { _criteria.From = d; return SearchAsync(); }
+    private Task OnToChanged(DateTime? d) { _criteria.To = d; return SearchAsync(); }
+
+    private Task OnStatusChanged(int value)
+    {
+        _statusFilter = value;
+        _criteria.Status = value == 0 ? null : (OrderStatus)value;
+        return SearchAsync();
+    }
+
+    private async Task SearchAsync()
+    {
+        // نص قصير لحاله (مثلاً رقمين) بيجيب نتائج كتير بلا فايدة
+        var text = _criteria.Text?.Trim() ?? string.Empty;
+        var onlyShortText = text.Length is > 0 and < 3
+            && _criteria.AreaId == 0 && _criteria.DriverId == 0
+            && _criteria.Status is null && _criteria.From is null && _criteria.To is null;
+
+        if (_criteria.IsEmpty || onlyShortText)
+        {
+            _result = null;
+            return;
+        }
+
+        var version = ++_searchVersion;
+        _searching = true;
+        try
+        {
+            var result = await OrderSvc.SearchAsync(_criteria);
+            if (version == _searchVersion) _result = result;
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add("صار خطأ بالبحث: " + ex.GetBaseException().Message, Severity.Error);
+        }
+        finally
+        {
+            if (version == _searchVersion) _searching = false;
+        }
+    }
+
+    private static string Day(DateTime d) => d.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+
+    /// <summary>بيفتح يوم الطلبية بصفحة الطلبيات، مفلتر على هاتف الزبون.</summary>
+    private static string OpenLink(Order o) =>
+        $"orders?date={Day(o.OrderDate)}&q={Uri.EscapeDataString(o.CustomerPhone)}";
+}

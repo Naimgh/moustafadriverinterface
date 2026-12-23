@@ -1,0 +1,113 @@
+@using System.Globalization
+@inject SettlementService SettlementSvc
+
+@* تسكير درايفر: بيكتب المدير قديش سلّم، وبيطلع الفرق اللي بيتدوّر *@
+
+<MudDialog>
+    <DialogContent>
+        <MudText Typo="Typo.h6" Class="mb-2">@Row.DriverName</MudText>
+
+        <div class="settle-lines mb-3">
+            <div><span>وصلت</span><b>@Row.Summary.Delivered طلبية</b></div>
+            <div><span>المقبوض</span><b>@Money(Row.Summary.DeliveredAmount)</b></div>
+            <div><span>عمولته</span><b>− @Money(Row.Summary.DeliveredCommission)</b></div>
+            <div><span>صافي اليوم</span><b>@Money(Row.Summary.Net)</b></div>
+            @if (Row.PreviousBalance != 0)
+            {
+                <div>
+                    <span>@(Row.PreviousBalance > 0 ? "عليه من قبل" : "إلو من قبل")</span>
+                    <b>@(Row.PreviousBalance > 0 ? "+ " : "− ")@Money(Math.Abs(Row.PreviousBalance))</b>
+                </div>
+            }
+            <div class="settle-due"><span>المطلوب منه</span><b>@Money(Row.Due)</b></div>
+        </div>
+
+        <MudNumericField T="decimal?"
+                         @bind-Value="_received"
+                         Label="قديش سلّم فعلاً"
+                         Min="0m"
+                         Format="0.##"
+                         Culture="CultureInfo.InvariantCulture"
+                         HideSpinButtons="true"
+                         Immediate="true"
+                         AutoFocus="true"
+                         Adornment="Adornment.End"
+                         AdornmentText="@CurrencySymbol"
+                         Class="mb-2" />
+
+        @if (_received is decimal r)
+        {
+            var diff = Row.Due - r;
+            if (diff > 0)
+            {
+                <MudAlert Severity="Severity.Warning" Dense="true" Class="mb-2">ناقص @Money(diff): بيتدوّر عليه للتسكير الجاي.</MudAlert>
+            }
+            else if (diff < 0)
+            {
+                <MudAlert Severity="Severity.Info" Dense="true" Class="mb-2">زايد @Money(-diff): بينحسبلو بالتسكير الجاي.</MudAlert>
+            }
+            else
+            {
+                <MudAlert Severity="Severity.Success" Dense="true" Class="mb-2">مظبوط، ما في فرق.</MudAlert>
+            }
+        }
+
+        <MudTextField @bind-Value="_notes" Label="ملاحظات (اختياري)" MaxLength="250" />
+
+        <MudText Typo="Typo.caption" Class="mud-text-secondary mt-2">
+            بعد التسكير، طلبياته بهاليوم بيتقفلوا. المدير بيقدر يفتح التسكير إذا في غلط.
+        </MudText>
+
+        @if (_error is not null)
+        {
+            <MudAlert Severity="Severity.Error" Dense="true" Class="mt-2">@_error</MudAlert>
+        }
+    </DialogContent>
+
+    <DialogActions>
+        <MudButton OnClick="() => MudDialog.Cancel()" Disabled="_saving">إلغاء</MudButton>
+        <MudButton Color="Color.Primary" Variant="Variant.Filled" OnClick="SaveAsync" Disabled="@(_saving || _received is null)">
+            سكّر
+        </MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [CascadingParameter] private IMudDialogInstance MudDialog { get; set; } = default!;
+
+    [Parameter, EditorRequired] public SettlementRow Row { get; set; } = default!;
+    [Parameter] public DateTime Day { get; set; }
+    [Parameter] public string CurrencySymbol { get; set; } = "$";
+    [Parameter] public string SettledBy { get; set; } = string.Empty;
+
+    private decimal? _received;
+    private string? _notes;
+    private bool _saving;
+    private string? _error;
+
+    // منبلّش بالمطلوب (إذا موجب)، لأنو أغلب الأوقات بيسلّم المظبوط
+    protected override void OnInitialized() => _received = Math.Max(0, Row.Due);
+
+    private string Money(decimal amount) =>
+        $"{amount.ToString("0.##", CultureInfo.InvariantCulture)} {CurrencySymbol}";
+
+    private async Task SaveAsync()
+    {
+        if (_received is null) return;
+        _error = null;
+        _saving = true;
+        try
+        {
+            _error = await SettlementSvc.SettleAsync(Row.DriverId, Day, _received.Value, _notes, SettledBy);
+            if (_error is null) MudDialog.Close(DialogResult.Ok(true));
+        }
+        catch (Exception ex)
+        {
+            _error = "ما قدرنا نسكّر: " + ex.GetBaseException().Message;
+        }
+        finally
+        {
+            _saving = false;
+        }
+    }
+}

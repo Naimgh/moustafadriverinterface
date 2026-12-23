@@ -1,0 +1,427 @@
+@page "/orders"
+@inject OrderService OrderSvc
+@inject SettlementService SettlementSvc
+@inject DriverService DriverSvc
+@inject AreaService AreaSvc
+@inject SettingsService SettingsSvc
+@inject IDialogService Dialogs
+@inject ISnackbar Snackbar
+
+<PageTitle>الطلبيات</PageTitle>
+
+<div class="d-flex flex-wrap align-center gap-2 mb-3">
+    <h1 class="page-heading flex-grow-1">الطلبيات</h1>
+    <MudButton Variant="Variant.Outlined"
+               Color="Color.Primary"
+               StartIcon="@Icons.Material.Filled.UploadFile"
+               Href="import">
+        استيراد PDF
+    </MudButton>
+    <MudButton Variant="Variant.Filled"
+               Color="Color.Primary"
+               StartIcon="@Icons.Material.Filled.AddBox"
+               OnClick="AddAsync"
+               Disabled="@(!_canAdd)">
+        طلبية جديدة
+    </MudButton>
+</div>
+
+@if (!_loading && !_canAdd)
+{
+    <MudAlert Severity="Severity.Info" Class="mb-3">
+        قبل ما تزيد طلبيات لازم يكون في
+        @if (!_drivers.Any(d => d.IsActive))
+        {
+            <MudLink Href="drivers">درايفر واحد فعّال</MudLink>
+        }
+        @if (!_drivers.Any(d => d.IsActive) && _activeAreas.Count == 0)
+        {
+            <span> و</span>
+        }
+        @if (_activeAreas.Count == 0)
+        {
+            <MudLink Href="settings">منطقة وحدة</MudLink>
+        }
+        على الأقل.
+    </MudAlert>
+}
+
+@* ===== الفلاتر ===== *@
+<MudPaper Class="pa-3 mb-3" Elevation="0" Outlined="true">
+    <MudGrid Spacing="2">
+        <MudItem xs="12" sm="6" md="3">
+            <MudDatePicker Date="_date"
+                           DateChanged="OnDateChanged"
+                           Label="اليوم"
+                           DateFormat="yyyy-MM-dd"
+                           Variant="Variant.Outlined"
+                           Margin="Margin.Dense" />
+        </MudItem>
+        <MudItem xs="6" sm="6" md="3">
+            <MudSelect T="int" @bind-Value="_driverFilter" Label="الدرايفر" Variant="Variant.Outlined" Margin="Margin.Dense">
+                <MudSelectItem T="int" Value="0">الكل</MudSelectItem>
+                @foreach (var d in _drivers)
+                {
+                    <MudSelectItem T="int" Value="d.Id">@d.Name</MudSelectItem>
+                }
+            </MudSelect>
+        </MudItem>
+        <MudItem xs="6" sm="6" md="3">
+            <MudSelect T="int" @bind-Value="_statusFilter" Label="الحالة" Variant="Variant.Outlined" Margin="Margin.Dense">
+                <MudSelectItem T="int" Value="0">الكل</MudSelectItem>
+                @foreach (var s in OrderStatusInfo.All)
+                {
+                    <MudSelectItem T="int" Value="(int)s">@OrderStatusInfo.Label(s)</MudSelectItem>
+                }
+            </MudSelect>
+        </MudItem>
+        <MudItem xs="12" sm="6" md="3">
+            <MudTextField @bind-Value="_search"
+                          Placeholder="هاتف، اسم أو رقم طلبية"
+                          Adornment="Adornment.Start"
+                          AdornmentIcon="@Icons.Material.Filled.Search"
+                          Immediate="true"
+                          Clearable="true"
+                          Variant="Variant.Outlined"
+                          Margin="Margin.Dense" />
+        </MudItem>
+    </MudGrid>
+</MudPaper>
+
+@* ===== ملخّص اليوم (حسب الفلاتر) ===== *@
+@if (!_loading)
+{
+    var summary = DaySummary.From(Filtered);
+    <div class="d-flex flex-wrap gap-2 mb-3">
+        <MudChip T="string" Variant="Variant.Text" Color="Color.Primary">المجموع: @summary.Total</MudChip>
+        <MudChip T="string" Variant="Variant.Text" Color="Color.Warning">قيد التوصيل: @summary.Assigned</MudChip>
+        <MudChip T="string" Variant="Variant.Text" Color="Color.Success">وصلت: @summary.Delivered</MudChip>
+        <MudChip T="string" Variant="Variant.Text" Color="Color.Error">رجعت: @summary.Returned</MudChip>
+        <MudChip T="string" Variant="Variant.Text" Color="Color.Secondary">
+            المقبوض: @_settings.Money(summary.DeliveredAmount)
+            · العمولة: @_settings.Money(summary.DeliveredCommission)
+            · الصافي: @_settings.Money(summary.Net)
+        </MudChip>
+    </div>
+}
+
+@* ===== الجدول: على الموبايل بيتحوّل لبطاقات ===== *@
+<MudTable T="Order"
+          Items="Filtered"
+          Breakpoint="Breakpoint.Sm"
+          Hover="true"
+          Elevation="1"
+          Loading="_loading"
+          LoadingProgressColor="Color.Primary"
+          RowClassFunc="@((o, _) => RowClass(o))">
+    <HeaderContent>
+        <MudTh>الزبون</MudTh>
+        <MudTh>المنطقة</MudTh>
+        <MudTh>المبلغ</MudTh>
+        <MudTh>الدرايفر</MudTh>
+        <MudTh>الحالة</MudTh>
+        <MudTh Style="width:1%"></MudTh>
+    </HeaderContent>
+
+    <RowTemplate>
+        <MudTd DataLabel="الزبون">
+            <div class="font-weight-bold">@(context.CustomerName ?? "—")</div>
+            <MudLink Href="@($"tel:{context.CustomerPhone}")" Class="ltr-text">@context.CustomerPhone</MudLink>
+            @if (!string.IsNullOrEmpty(context.Reference))
+            {
+                <span class="mud-text-secondary text-small"> · #@context.Reference</span>
+            }
+        </MudTd>
+        <MudTd DataLabel="المنطقة">
+            <div>@context.Area?.Name</div>
+            @if (!string.IsNullOrEmpty(context.Address))
+            {
+                <div class="mud-text-secondary text-small">@context.Address</div>
+            }
+            @if (!string.IsNullOrEmpty(context.Notes))
+            {
+                <div class="text-small order-note">📝 @context.Notes</div>
+            }
+        </MudTd>
+        <MudTd DataLabel="المبلغ">
+            <span class="font-weight-bold">@_settings.Money(context.Amount)</span>
+        </MudTd>
+        <MudTd DataLabel="الدرايفر">@context.Driver?.Name</MudTd>
+        <MudTd DataLabel="الحالة">
+            <MudChip T="string" Size="Size.Small" Color="@OrderStatusInfo.ColorOf(context.Status)">
+                @OrderStatusInfo.Label(context.Status)
+            </MudChip>
+        </MudTd>
+        <MudTd DataLabel="">
+            <div class="d-flex gap-1 justify-end align-center flex-nowrap">
+                @if (_lockedDrivers.Contains(context.DriverId))
+                {
+                    @* اليوم مسكّر لهالدرايفر: ما في تعديل *@
+                    <MudChip T="string" Size="Size.Small" Variant="Variant.Text" Icon="@Icons.Material.Filled.Lock">مسكّرة</MudChip>
+                }
+                else if (context.Status == OrderStatus.Assigned)
+                {
+                    <MudButton Size="Size.Small"
+                               Variant="Variant.Filled"
+                               Color="Color.Success"
+                               StartIcon="@Icons.Material.Filled.Check"
+                               OnClick="() => SetStatusAsync(context, OrderStatus.Delivered)">
+                        وصلت
+                    </MudButton>
+                    <MudButton Size="Size.Small"
+                               Variant="Variant.Outlined"
+                               Color="Color.Error"
+                               StartIcon="@Icons.Material.Filled.Undo"
+                               OnClick="() => SetStatusAsync(context, OrderStatus.Returned)">
+                        رجعت
+                    </MudButton>
+                }
+                else
+                {
+                    <MudButton Size="Size.Small"
+                               Variant="Variant.Text"
+                               StartIcon="@Icons.Material.Filled.Replay"
+                               OnClick="() => SetStatusAsync(context, OrderStatus.Assigned)">
+                        تراجع
+                    </MudButton>
+                }
+
+                @if (!_lockedDrivers.Contains(context.DriverId))
+                {
+                    <MudMenu Icon="@Icons.Material.Filled.MoreVert" Size="Size.Small" aria-label="خيارات">
+                        <MudMenuItem Icon="@Icons.Material.Filled.Edit" OnClick="() => EditAsync(context)">تعديل</MudMenuItem>
+                        <MudMenuItem Icon="@Icons.Material.Filled.Delete" OnClick="() => DeleteAsync(context)">حذف</MudMenuItem>
+                    </MudMenu>
+                }
+            </div>
+        </MudTd>
+    </RowTemplate>
+
+    <NoRecordsContent>
+        <div class="pa-4 text-center">
+            @if (_orders.Count == 0)
+            {
+                <MudText>ما في طلبيات بهاليوم.</MudText>
+            }
+            else
+            {
+                <MudText>ما في طلبيات بتطابق الفلاتر.</MudText>
+            }
+        </div>
+    </NoRecordsContent>
+
+    <LoadingContent>
+        <MudText Class="pa-4">عم نحمّل...</MudText>
+    </LoadingContent>
+</MudTable>
+
+@code {
+    /// <summary>من البحث السريع: /orders?date=2026-12-20&amp;q=03123456</summary>
+    [SupplyParameterFromQuery(Name = "date")] public string? DateParam { get; set; }
+    [SupplyParameterFromQuery(Name = "q")] public string? SearchParam { get; set; }
+    [SupplyParameterFromQuery(Name = "driver")] public int? DriverParam { get; set; }
+
+    private List<Order> _orders = [];
+
+    /// <summary>الدرايفرية المسكّرين باليوم المختار: طلبياتهم مقفولة.</summary>
+    private HashSet<int> _lockedDrivers = [];
+    private List<Driver> _drivers = [];
+    private List<Area> _activeAreas = [];
+    private GeneralSettings _settings = new();
+
+    private DateTime? _date = OrderService.Today;
+    private int _driverFilter;
+    private int _statusFilter;
+    private string? _search;
+    private bool _loading = true;
+
+    /// <summary>آخر درايفر انختار، حتى الطلبية الجاية تبلّش فيه.</summary>
+    private int _lastDriverId;
+
+    private bool _canAdd => _drivers.Any(d => d.IsActive) && _activeAreas.Count > 0;
+
+    private IEnumerable<Order> Filtered
+    {
+        get
+        {
+            IEnumerable<Order> query = _orders;
+            if (_driverFilter != 0) query = query.Where(o => o.DriverId == _driverFilter);
+            if (_statusFilter != 0) query = query.Where(o => (int)o.Status == _statusFilter);
+
+            var term = _search?.Trim();
+            if (!string.IsNullOrEmpty(term))
+            {
+                var digits = DriverService.NormalizePhone(term).TrimStart('+');
+                query = query.Where(o =>
+                    (digits.Length > 0 && o.CustomerPhone.Contains(digits))
+                    || (o.CustomerName?.Contains(term, StringComparison.OrdinalIgnoreCase) ?? false)
+                    || (o.Reference?.Contains(term, StringComparison.OrdinalIgnoreCase) ?? false));
+            }
+            return query;
+        }
+    }
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (DateTime.TryParseExact(DateParam, "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture,
+                System.Globalization.DateTimeStyles.None, out var fromLink))
+        {
+            _date = fromLink;
+        }
+        if (!string.IsNullOrWhiteSpace(SearchParam))
+        {
+            _search = SearchParam;
+        }
+        if (DriverParam is > 0)
+        {
+            _driverFilter = DriverParam.Value;
+        }
+
+        try
+        {
+            _settings = await SettingsSvc.GetAsync();
+            _drivers = await DriverSvc.GetAllAsync();
+            _activeAreas = await AreaSvc.GetAllAsync(activeOnly: true);
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add("ما قدرنا نحمّل البيانات: " + ex.GetBaseException().Message, Severity.Error);
+        }
+        await LoadOrdersAsync();
+    }
+
+    private async Task LoadOrdersAsync()
+    {
+        _loading = true;
+        try
+        {
+            var day = _date ?? OrderService.Today;
+            _orders = await OrderSvc.GetForDayAsync(day);
+            _lockedDrivers = await SettlementSvc.GetSettledDriverIdsAsync(day);
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add("ما قدرنا نحمّل الطلبيات: " + ex.GetBaseException().Message, Severity.Error);
+        }
+        finally
+        {
+            _loading = false;
+        }
+    }
+
+    private async Task OnDateChanged(DateTime? date)
+    {
+        _date = date ?? OrderService.Today;
+        await LoadOrdersAsync();
+    }
+
+    private static string RowClass(Order o) => o.Status switch
+    {
+        OrderStatus.Delivered => "row-delivered",
+        OrderStatus.Returned => "row-returned",
+        _ => string.Empty,
+    };
+
+    private Task AddAsync()
+    {
+        var defaultDriver = _driverFilter != 0 ? _driverFilter : _lastDriverId;
+        var order = new Order
+        {
+            OrderDate = (_date ?? OrderService.Today).Date,
+            DriverId = _drivers.Any(d => d.Id == defaultDriver && d.IsActive) ? defaultDriver : 0,
+        };
+        return OpenDialogAsync("طلبية جديدة", order, isNew: true);
+    }
+
+    private Task EditAsync(Order o) => OpenDialogAsync("تعديل طلبية", new Order
+    {
+        Id = o.Id,
+        OrderDate = o.OrderDate,
+        Reference = o.Reference,
+        CustomerName = o.CustomerName,
+        CustomerPhone = o.CustomerPhone,
+        AreaId = o.AreaId,
+        Address = o.Address,
+        Amount = o.Amount,
+        DriverId = o.DriverId,
+        Status = o.Status,
+        Notes = o.Notes,
+    }, isNew: false);
+
+    private async Task OpenDialogAsync(string title, Order order, bool isNew)
+    {
+        // بالطلبية الجديدة بس الفعّالين. بالتعديل منزيد المنطقة/الدرايفر الحاليين حتى لو موقوفين
+        var areas = _activeAreas.ToList();
+        if (!isNew && areas.All(a => a.Id != order.AreaId))
+        {
+            var current = _orders.FirstOrDefault(o => o.Id == order.Id)?.Area;
+            if (current is not null) areas.Add(current);
+        }
+        var drivers = _drivers.Where(d => d.IsActive || (!isNew && d.Id == order.DriverId)).ToList();
+
+        var parameters = new DialogParameters<OrderDialog>
+        {
+            { x => x.Order, order },
+            { x => x.Areas, areas },
+            { x => x.Drivers, drivers },
+            { x => x.CurrencySymbol, _settings.CurrencySymbol },
+            { x => x.IsNew, isNew },
+        };
+        var options = new DialogOptions { MaxWidth = MaxWidth.Small, FullWidth = true, CloseButton = true };
+
+        var dialog = await Dialogs.ShowAsync<OrderDialog>(title, parameters, options);
+        var result = await dialog.Result;
+        if (result is { Canceled: false })
+        {
+            if (order.DriverId > 0) _lastDriverId = order.DriverId;
+            if (!isNew) Snackbar.Add("انحفظت الطلبية", Severity.Success);
+            await LoadOrdersAsync();
+        }
+    }
+
+    private async Task SetStatusAsync(Order o, OrderStatus status)
+    {
+        try
+        {
+            var error = await OrderSvc.SetStatusAsync(o.Id, status);
+            if (error is not null)
+            {
+                Snackbar.Add(error, Severity.Warning);
+                await LoadOrdersAsync();
+                return;
+            }
+            // منحدّث السطر محلياً بدل ما نعيد تحميل كل اليوم
+            o.Status = status;
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add("ما زبط: " + ex.GetBaseException().Message, Severity.Error);
+        }
+    }
+
+    private async Task DeleteAsync(Order o)
+    {
+        var confirmed = await Dialogs.ShowMessageBox(
+            "حذف طلبية",
+            $"أكيد بدك تحذف طلبية {o.CustomerPhone}؟ ما فيك ترجّعها.",
+            yesText: "حذف",
+            cancelText: "إلغاء");
+        if (confirmed != true) return;
+
+        try
+        {
+            var error = await OrderSvc.DeleteAsync(o.Id);
+            if (error is not null)
+            {
+                Snackbar.Add(error, Severity.Warning);
+                return;
+            }
+            _orders.Remove(o);
+            Snackbar.Add("انحذفت الطلبية", Severity.Success);
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add("ما قدرنا نحذف: " + ex.GetBaseException().Message, Severity.Error);
+        }
+    }
+}

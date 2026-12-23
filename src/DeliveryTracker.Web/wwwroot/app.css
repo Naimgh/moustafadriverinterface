@@ -1,0 +1,466 @@
+/* ===== الخط العربي ===== */
+html, body,
+.mud-typography, .mud-button, .mud-input, .mud-nav-link, .mud-chip, .mud-alert {
+    font-family: 'Cairo', Tahoma, 'Segoe UI', sans-serif !important;
+}
+
+body {
+    -webkit-tap-highlight-color: transparent;
+}
+
+.page-heading {
+    font-size: 1.4rem;
+    font-weight: 700;
+    margin: 0;
+}
+
+.app-title {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.stat-card {
+    border-radius: 12px;
+}
+
+.error-detail {
+    font-size: 0.8rem;
+    direction: ltr;
+    text-align: left;
+    word-break: break-word;
+}
+
+/* ===== شريط التنقّل السفلي للموبايل ===== */
+.bottom-nav {
+    position: fixed;
+    bottom: 0;
+    left: 0;
+    right: 0;
+    z-index: 1200;
+    height: calc(64px + env(safe-area-inset-bottom));
+    padding-bottom: env(safe-area-inset-bottom);
+    background: #fff;
+    border-top: 1px solid rgba(0, 0, 0, 0.08);
+    box-shadow: 0 -2px 8px rgba(0, 0, 0, 0.06);
+    justify-content: space-around;
+    align-items: stretch;
+}
+
+.bottom-nav-item {
+    flex: 1 1 0;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 2px;
+    color: #6b7280;
+    text-decoration: none;
+    font-size: 0.72rem;
+    font-weight: 600;
+}
+
+.bottom-nav-item.active {
+    color: var(--mud-palette-primary);
+}
+
+.bottom-nav-item span {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    max-width: 100%;
+}
+
+/* على الشاشات الصغيرة منترك مساحة تحت حتى الشريط ما يغطّي المحتوى */
+@media (max-width: 959.98px) {
+    .main-content {
+        padding-bottom: calc(80px + env(safe-area-inset-bottom));
+    }
+
+    /* أزرار أكبر للمس */
+    .mud-button-root {
+        min-height: 44px;
+    }
+}
+
+/* ===== شريط الخطأ الافتراضي تبع Blazor ===== */
+#blazor-error-ui {
+    background: #fff3cd;
+    bottom: 0;
+    box-shadow: 0 -1px 2px rgba(0, 0, 0, 0.2);
+    display: none;
+    left: 0;
+    padding: 0.6rem 1.25rem 0.7rem 1.25rem;
+    position: fixed;
+    width: 100%;
+    z-index: 2000;
+}
+
+#blazor-error-ui .dismiss {
+    cursor: pointer;
+    position: absolute;
+    left: 0.75rem;
+    top: 0.5rem;
+}
+
+/* ===== الدرايفرية والإعدادات (المرحلة 3) ===== */
+
+/* أرقام الهاتف ورموز العملة بتنكتب من الشمال لليمين حتى ما تنقلب */
+.ltr-input input {
+    direction: ltr;
+    text-align: right;
+}
+
+.ltr-text {
+    direction: ltr;
+    unicode-bidi: embed;
+}
+
+.text-small {
+    font-size: 0.8rem;
+}
+
+.search-box {
+    min-width: 200px;
+}
+
+/* الدرايفر الموقوف بيطلع باهت */
+.row-inactive td {
+    opacity: 0.55;
+}
+
+/* Blazor بيعمل focus على العنوان بعد كل تنقّل (لقارئ الشاشة)، منخفي الإطار الأسود */
+h1:focus,
+h1:focus-visible {
+    outline: none;
+}
+
+/* ===== الطلبيات والمناطق (المرحلة 4) ===== */
+.row-delivered td {
+    background: rgba(46, 125, 50, 0.06);
+}
+
+.row-returned td {
+    background: rgba(198, 40, 40, 0.06);
+    opacity: 0.75;
+}
+
+.order-note {
+    color: #8a6d00;
+}
+
+.area-row {
+    border-bottom: 1px solid rgba(0, 0, 0, 0.06);
+    padding: 2px 0;
+    min-height: 44px;
+}
+
+.area-inactive {
+    opacity: 0.5;
+}
+
+/* ===== التسكير اليومي (المرحلة 6) ===== */
+.settle-date {
+    min-width: 170px;
+}
+
+.stat-net {
+    background: var(--mud-palette-primary) !important;
+    color: #fff !important;
+}
+
+.stat-net .mud-typography {
+    color: #fff !important;
+}
+
+.settle-net {
+    font-weight: 700;
+    color: var(--mud-palette-primary);
+}
+
+/* ===== تسجيل الدخول (المرحلة 7) ===== */
+.auth-page {
+    min-height: 100vh;
+    min-height: 100dvh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: 24px 16px;
+    background: linear-gradient(160deg, #1565C0 0%, #0D47A1 45%, #F5F7FA 45.1%);
+}
+
+.auth-brand {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    color: #fff;
+    font-size: 1.3rem;
+    font-weight: 700;
+    margin-bottom: 20px;
+}
+
+.auth-logo {
+    font-size: 1.8rem;
+}
+
+.auth-card {
+    width: 100%;
+    max-width: 400px;
+    background: #fff;
+    border-radius: 16px;
+    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.12);
+    padding: 28px 24px;
+}
+
+.auth-title {
+    font-size: 1.35rem;
+    font-weight: 700;
+    margin: 0 0 16px;
+}
+
+.auth-hint {
+    color: #6b7280;
+    font-size: 0.9rem;
+    margin: -8px 0 16px;
+}
+
+.auth-form {
+    display: flex;
+    flex-direction: column;
+}
+
+.auth-label {
+    font-size: 0.9rem;
+    font-weight: 600;
+    margin: 10px 0 6px;
+}
+
+.auth-input {
+    font: inherit;
+    font-size: 1rem;
+    padding: 12px 14px;
+    border: 1px solid #cfd8e3;
+    border-radius: 10px;
+    outline: none;
+    min-height: 48px;
+}
+
+.auth-input[dir="ltr"] {
+    text-align: right;
+}
+
+.auth-input:focus {
+    border-color: #1565C0;
+    box-shadow: 0 0 0 3px rgba(21, 101, 192, 0.15);
+}
+
+.auth-check {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin: 14px 0 4px;
+    font-size: 0.9rem;
+}
+
+.auth-check input {
+    width: 18px;
+    height: 18px;
+}
+
+.auth-button {
+    margin-top: 18px;
+    min-height: 48px;
+    font: inherit;
+    font-size: 1rem;
+    font-weight: 700;
+    color: #fff;
+    background: #1565C0;
+    border: none;
+    border-radius: 10px;
+    cursor: pointer;
+}
+
+.auth-button:hover {
+    background: #0D47A1;
+}
+
+.auth-link-button {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    text-decoration: none;
+}
+
+.auth-error {
+    background: #fdecea;
+    color: #b71c1c;
+    border-radius: 10px;
+    padding: 10px 12px;
+    font-size: 0.9rem;
+    margin-bottom: 8px;
+}
+
+.app-user {
+    white-space: nowrap;
+}
+
+.app-user-role {
+    opacity: 0.8;
+    font-size: 0.8rem;
+}
+
+/* ===== تسكير ودفع الدرايفر (المرحلة 8) ===== */
+.row-settled td {
+    background: rgba(46, 125, 50, 0.05);
+}
+
+.balance-owed {
+    color: #c62828;
+    font-weight: 600;
+}
+
+.balance-credit {
+    color: #2e7d32;
+    font-weight: 600;
+}
+
+.settle-lines > div {
+    display: flex;
+    justify-content: space-between;
+    padding: 6px 0;
+    border-bottom: 1px dashed rgba(0, 0, 0, 0.1);
+}
+
+.settle-lines .settle-due {
+    border-bottom: none;
+    font-size: 1.1rem;
+    color: var(--mud-palette-primary);
+}
+
+/* ===== الطباعة / PDF (المرحلة 9) ===== */
+.print-only {
+    display: none;
+}
+
+@media print {
+    @page {
+        size: A4 landscape;
+        margin: 12mm;
+    }
+
+    body {
+        background: #fff !important;
+    }
+
+    .mud-appbar,
+    .mud-drawer,
+    .mud-drawer-overlay,
+    .bottom-nav,
+    .no-print,
+    .mud-snackbar-provider,
+    #blazor-error-ui {
+        display: none !important;
+    }
+
+    .print-only {
+        display: block !important;
+    }
+
+    .print-header {
+        margin-bottom: 12px;
+        border-bottom: 2px solid #1565C0;
+        padding-bottom: 6px;
+    }
+
+    .print-company {
+        font-size: 1.3rem;
+        font-weight: 700;
+    }
+
+    .mud-main-content,
+    .main-content {
+        padding: 0 !important;
+        margin: 0 !important;
+    }
+
+    .mud-container {
+        max-width: none !important;
+        padding: 0 !important;
+    }
+
+    .mud-paper,
+    .mud-table {
+        box-shadow: none !important;
+    }
+
+    .mud-table-container {
+        overflow: visible !important;
+    }
+
+    .mud-table-row {
+        page-break-inside: avoid;
+    }
+
+    .stat-net {
+        background: #fff !important;
+        border: 2px solid #1565C0;
+    }
+
+    .stat-net .mud-typography {
+        color: #1565C0 !important;
+    }
+
+    /* المتصفح ما بيطبع الخلفيات الملوّنة إلا إذا طلبنا */
+    * {
+        -webkit-print-color-adjust: exact;
+        print-color-adjust: exact;
+    }
+}
+
+/* ===== الاستيراد من PDF (المرحلة 11) ===== */
+.import-file-name {
+    word-break: break-all;
+}
+
+.import-date {
+    min-width: 160px;
+    max-width: 200px;
+}
+
+.map-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+    column-gap: 24px;
+}
+
+.map-row {
+    padding: 4px 0;
+    border-bottom: 1px dashed rgba(0, 0, 0, 0.08);
+}
+
+.map-source {
+    min-width: 110px;
+    font-weight: 600;
+    direction: ltr;
+    text-align: right;
+}
+
+.map-target {
+    flex: 1 1 160px;
+    min-width: 160px;
+}
+
+/* زر الاستيراد بيضل ظاهر تحت الشاشة */
+.import-bar {
+    position: sticky;
+    bottom: 8px;
+    z-index: 5;
+}
+
+@media (max-width: 959.98px) {
+    .import-bar {
+        bottom: calc(72px + env(safe-area-inset-bottom));
+    }
+}

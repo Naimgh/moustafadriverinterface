@@ -1,0 +1,116 @@
+@inject UserService UserSvc
+
+@* زيادة مستخدم (مع كلمة سر) أو تعديل الاسم والصلاحية.
+   autocomplete="off" / "new-password": حتى المتصفح ما يعبّي اسم وكلمة سر المدير المحفوظين. *@
+
+<MudDialog>
+    <DialogContent>
+        <MudForm @ref="_form">
+            <MudTextField @bind-Value="_fullName"
+                          Label="الاسم الكامل"
+                          Required="true"
+                          RequiredError="الاسم مطلوب"
+                          MaxLength="100"
+                          AutoFocus="true"
+                          autocomplete="off"
+                          Class="mb-2" />
+
+            @if (IsNew)
+            {
+                <MudTextField @bind-Value="_userName"
+                              Label="اسم المستخدم (إنكليزي)"
+                              HelperText="بيستعمله ليفوت. أحرف إنكليزية وأرقام بس."
+                              Required="true"
+                              RequiredError="اسم المستخدم مطلوب"
+                              MaxLength="50"
+                              autocomplete="off"
+                              Class="mb-2 ltr-input" />
+                <MudTextField @bind-Value="_password"
+                              Label="كلمة السر"
+                              HelperText="6 أحرف على الأقل"
+                              InputType="InputType.Password"
+                              Required="true"
+                              RequiredError="كلمة السر مطلوبة"
+                              autocomplete="new-password"
+                              Class="mb-2 ltr-input" />
+            }
+            else
+            {
+                <MudText Typo="Typo.body2" Class="mud-text-secondary mb-2">
+                    اسم المستخدم: <span class="ltr-text">@User?.UserName</span>
+                </MudText>
+            }
+
+            <MudSelect T="string" @bind-Value="_role" Label="الصلاحية">
+                @foreach (var role in AppRoles.All)
+                {
+                    <MudSelectItem T="string" Value="role">@AppRoles.Label(role)</MudSelectItem>
+                }
+            </MudSelect>
+            <MudText Typo="Typo.caption" Class="mud-text-secondary">
+                المدير: كل شي. الموظف: الطلبيات، البحث، والتسكير (بدون الدرايفرية والإعدادات والمستخدمين).
+            </MudText>
+        </MudForm>
+
+        @if (_error is not null)
+        {
+            <MudAlert Severity="Severity.Error" Dense="true" Class="mt-2">@_error</MudAlert>
+        }
+    </DialogContent>
+
+    <DialogActions>
+        <MudButton OnClick="() => MudDialog.Cancel()" Disabled="_saving">إلغاء</MudButton>
+        <MudButton Color="Color.Primary" Variant="Variant.Filled" OnClick="SaveAsync" Disabled="_saving">حفظ</MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [CascadingParameter] private IMudDialogInstance MudDialog { get; set; } = default!;
+
+    /// <summary>المستخدم للتعديل، أو null لمستخدم جديد.</summary>
+    [Parameter] public UserRow? User { get; set; }
+
+    private bool IsNew => User is null;
+
+    private MudForm _form = default!;
+    private string? _fullName;
+    private string? _userName;
+    private string? _password;
+    private string _role = AppRoles.Staff;
+    private bool _saving;
+    private string? _error;
+
+    protected override void OnInitialized()
+    {
+        if (User is not null)
+        {
+            _fullName = User.FullName;
+            _role = User.Role;
+        }
+    }
+
+    private async Task SaveAsync()
+    {
+        _error = null;
+        await _form.Validate();
+        if (!_form.IsValid) return;
+
+        _saving = true;
+        try
+        {
+            _error = User is null
+                ? await UserSvc.CreateAsync(_fullName, _userName, _password, _role)
+                : await UserSvc.UpdateAsync(User.Id, _fullName, _role);
+
+            if (_error is null) MudDialog.Close(DialogResult.Ok(true));
+        }
+        catch (Exception ex)
+        {
+            _error = "ما قدرنا نحفظ: " + ex.GetBaseException().Message;
+        }
+        finally
+        {
+            _saving = false;
+        }
+    }
+}

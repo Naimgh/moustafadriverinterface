@@ -1,0 +1,24 @@
+[Unit]
+Description=Delivery Tracker (متابعة الطلبيات)
+After=network.target mysql.service
+Wants=mysql.service
+
+[Service]
+Type=simple
+User=deliverytracker
+Group=deliverytracker
+WorkingDirectory=/opt/deliverytracker/app
+ExecStart=/opt/deliverytracker/app/DeliveryTracker.Web
+EnvironmentFile=/etc/deliverytracker/env
+Restart=always
+RestartSec=5
+KillSignal=SIGINT
+SyslogIdentifier=deliverytracker
+# حماية إضافية
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full
+ReadWritePaths=/var/lib/deliverytracker
+
+[Install]
+WantedBy=multi-user.target
