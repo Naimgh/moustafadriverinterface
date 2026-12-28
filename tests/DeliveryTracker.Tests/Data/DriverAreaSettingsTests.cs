@@ -1,5 +1,5 @@
 using DeliveryTracker.Tests.Infrastructure;
-using DeliveryTracker.Web.Data.Entities;
+using DeliveryTracker.Core.Data.Entities;
 
 namespace DeliveryTracker.Tests.Data;
 

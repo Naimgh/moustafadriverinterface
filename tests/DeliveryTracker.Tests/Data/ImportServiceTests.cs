@@ -1,6 +1,6 @@
 using DeliveryTracker.Tests.Infrastructure;
-using DeliveryTracker.Web.Data.Entities;
-using DeliveryTracker.Web.Services.Import;
+using DeliveryTracker.Core.Data.Entities;
+using DeliveryTracker.Core.Services.Import;
 
 namespace DeliveryTracker.Tests.Data;
 

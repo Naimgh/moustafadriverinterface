@@ -1,5 +1,5 @@
 using DeliveryTracker.Tests.Infrastructure;
-using DeliveryTracker.Web.Data.Entities;
+using DeliveryTracker.Core.Data.Entities;
 
 namespace DeliveryTracker.Tests.Data;
 
@@ -23,7 +23,7 @@ public class SettlementServiceTests(TestDatabase database) : DatabaseTest(databa
         await StartAsync();
         var (driver, _) = await SeedDay1Async();
 
-        Assert.Null(await Settlements.SettleAsync(driver.Id, Day1, 20.00m, "  short  ", "admin"));
+        Assert.Null(await Settlements.SettleAsync(driver.Id, Day1, 20.00m, "  short  "));
 
         var s = await GetSettlementAsync(driver.Id, Day1);
         Assert.Equal(2, s.DeliveredCount);
@@ -43,14 +43,14 @@ public class SettlementServiceTests(TestDatabase database) : DatabaseTest(databa
     {
         await StartAsync();
         var (driver, area) = await SeedDay1Async();
-        Assert.Null(await Settlements.SettleAsync(driver.Id, Day1, 20.00m, null, "admin"));
+        Assert.Null(await Settlements.SettleAsync(driver.Id, Day1, 20.00m, null));
         await AddOrderAsync(driver, area, Day2, 12.00m, status: OrderStatus.Delivered);
 
         var row = Assert.Single(await Settlements.GetDayAsync(Day2));
         Assert.Equal(2.50m, row.PreviousBalance);
         Assert.Equal(13.00m, row.Due); // 12.00 − 1.50 + 2.50
 
-        Assert.Null(await Settlements.SettleAsync(driver.Id, Day2, 14.00m, null, "admin"));
+        Assert.Null(await Settlements.SettleAsync(driver.Id, Day2, 14.00m, null));
         var s = await GetSettlementAsync(driver.Id, Day2);
         Assert.Equal(2.50m, s.PreviousBalance);
         Assert.Equal(13.00m, s.AmountDue);
@@ -62,7 +62,7 @@ public class SettlementServiceTests(TestDatabase database) : DatabaseTest(databa
     {
         await StartAsync();
         var (driver, _) = await SeedDay1Async();
-        Assert.Null(await Settlements.SettleAsync(driver.Id, Day1, 20.00m, null, "admin"));
+        Assert.Null(await Settlements.SettleAsync(driver.Id, Day1, 20.00m, null));
 
         var row = Assert.Single(await Settlements.GetDayAsync(Day3));
         Assert.Equal(driver.Id, row.DriverId);
@@ -75,7 +75,7 @@ public class SettlementServiceTests(TestDatabase database) : DatabaseTest(databa
     {
         await StartAsync();
         var (driver, _) = await SeedDay1Async();
-        Assert.Null(await Settlements.SettleAsync(driver.Id, Day1, 22.50m, null, "admin"));
+        Assert.Null(await Settlements.SettleAsync(driver.Id, Day1, 22.50m, null));
 
         Assert.Empty(await Settlements.GetDayAsync(Day3));
     }
@@ -87,7 +87,7 @@ public class SettlementServiceTests(TestDatabase database) : DatabaseTest(databa
         var (driver, area) = await SeedDay1Async();
         await AddOrderAsync(driver, area, Day1, 5m); // still with the driver
 
-        Assert.NotNull(await Settlements.SettleAsync(driver.Id, Day1, 20m, null, "admin"));
+        Assert.NotNull(await Settlements.SettleAsync(driver.Id, Day1, 20m, null));
         Assert.True((await Settlements.GetDayAsync(Day1)).Single().HasOpenOrders);
     }
 
@@ -98,11 +98,11 @@ public class SettlementServiceTests(TestDatabase database) : DatabaseTest(databa
         var (driver, area) = await SeedDay1Async();
         await AddOrderAsync(driver, area, Day2, 12m, status: OrderStatus.Delivered);
 
-        Assert.NotNull(await Settlements.SettleAsync(driver.Id, Day1, -1m, null, "admin"));
+        Assert.NotNull(await Settlements.SettleAsync(driver.Id, Day1, -1m, null));
 
-        Assert.Null(await Settlements.SettleAsync(driver.Id, Day2, 10.5m, null, "admin"));
-        Assert.NotNull(await Settlements.SettleAsync(driver.Id, Day1, 22.5m, null, "admin")); // a later day is already closed
-        Assert.NotNull(await Settlements.SettleAsync(driver.Id, Day2, 10.5m, null, "admin")); // already closed
+        Assert.Null(await Settlements.SettleAsync(driver.Id, Day2, 10.5m, null));
+        Assert.NotNull(await Settlements.SettleAsync(driver.Id, Day1, 22.5m, null)); // a later day is already closed
+        Assert.NotNull(await Settlements.SettleAsync(driver.Id, Day2, 10.5m, null)); // already closed
     }
 
     [Fact]
@@ -111,8 +111,8 @@ public class SettlementServiceTests(TestDatabase database) : DatabaseTest(databa
         await StartAsync();
         var (driver, area) = await SeedDay1Async();
         var day2Order = await AddOrderAsync(driver, area, Day2, 12m, status: OrderStatus.Delivered);
-        Assert.Null(await Settlements.SettleAsync(driver.Id, Day1, 20m, null, "admin"));
-        Assert.Null(await Settlements.SettleAsync(driver.Id, Day2, 13m, null, "admin"));
+        Assert.Null(await Settlements.SettleAsync(driver.Id, Day1, 20m, null));
+        Assert.Null(await Settlements.SettleAsync(driver.Id, Day2, 13m, null));
 
         var rows = await Settlements.GetDayAsync(Day1);
         Assert.False(rows.Single().CanReopen);
@@ -137,7 +137,7 @@ public class SettlementServiceTests(TestDatabase database) : DatabaseTest(databa
         await AddOrderAsync(small, area, Day1, 5m, status: OrderStatus.Delivered);
         await AddOrderAsync(big, area, Day1, 50m, status: OrderStatus.Delivered);
         await AddOrderAsync(done, area, Day1, 100m, status: OrderStatus.Delivered);
-        Assert.Null(await Settlements.SettleAsync(done.Id, Day1, 98.5m, null, "admin"));
+        Assert.Null(await Settlements.SettleAsync(done.Id, Day1, 98.5m, null));
 
         var order = (await Settlements.GetDayAsync(Day1)).Select(r => r.DriverName).ToList();
 

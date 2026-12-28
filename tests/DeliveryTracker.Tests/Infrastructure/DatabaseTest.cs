@@ -1,7 +1,7 @@
-using DeliveryTracker.Web.Data;
-using DeliveryTracker.Web.Data.Entities;
-using DeliveryTracker.Web.Services;
-using DeliveryTracker.Web.Services.Import;
+using DeliveryTracker.Core.Data;
+using DeliveryTracker.Core.Data.Entities;
+using DeliveryTracker.Core.Services;
+using DeliveryTracker.Core.Services.Import;
 using Microsoft.EntityFrameworkCore;
 
 namespace DeliveryTracker.Tests.Infrastructure;
@@ -20,6 +20,8 @@ public abstract class DatabaseTest(TestDatabase database)
     protected static readonly DateTime Day4 = new(2026, 1, 13);
 
     protected IDbContextFactory<AppDbContext> Factory { get; private set; } = null!;
+    protected TestCurrentUser User { get; private set; } = null!;
+    protected ZonedClock Clock { get; private set; } = null!;
     protected SettingsService Settings { get; private set; } = null!;
     protected OrderService Orders { get; private set; } = null!;
     protected SettlementService Settlements { get; private set; } = null!;
@@ -31,11 +33,13 @@ public abstract class DatabaseTest(TestDatabase database)
     {
         await database.ResetAsync(); // skips the test if no database is configured
         Factory = database.Factory;
-        Settings = new SettingsService(Factory);
+        User = new TestCurrentUser(); // admin unless a test calls User.BecomeStaff()
+        Clock = new ZonedClock();
+        Settings = new SettingsService(Factory, Clock, User);
         Orders = new OrderService(Factory, Settings);
-        Settlements = new SettlementService(Factory);
-        Drivers = new DriverService(Factory);
-        Areas = new AreaService(Factory);
+        Settlements = new SettlementService(Factory, User);
+        Drivers = new DriverService(Factory, User);
+        Areas = new AreaService(Factory, User);
         Import = new ImportService(Factory, Orders);
     }
 

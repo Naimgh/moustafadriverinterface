@@ -1,10 +1,11 @@
 using DeliveryTracker.Web.Components;
 using DeliveryTracker.Web.Components.Account;
-using DeliveryTracker.Web.Data;
-using DeliveryTracker.Web.Data.Entities;
+using DeliveryTracker.Core.Data;
+using DeliveryTracker.Core.Data.Entities;
 using DeliveryTracker.Web.Exports;
-using DeliveryTracker.Web.Services;
-using DeliveryTracker.Web.Services.Import;
+using DeliveryTracker.Web.Security;
+using DeliveryTracker.Core.Services;
+using DeliveryTracker.Core.Services.Import;
 using Microsoft.AspNetCore.Components.Authorization;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.HttpOverrides;
@@ -92,6 +93,10 @@ builder.Services.AddDataProtection()
     .SetApplicationName("DeliveryTracker");
 
 // خدمات التطبيق
+// الساعة حسب المنطقة الزمنية بالإعدادات، والمستخدم الحالي (الخدمات بتتأكّد من صلاحيته)
+builder.Services.AddSingleton<IClock>(_ => new ZonedClock());
+builder.Services.AddHttpContextAccessor();
+builder.Services.AddScoped<ICurrentUser, WebCurrentUser>();
 builder.Services.AddScoped<SettingsService>();
 builder.Services.AddScoped<DriverService>();
 builder.Services.AddScoped<AreaService>();
@@ -143,8 +148,9 @@ try
 
     // المنطقة الزمنية من الإعدادات
     var settings = await scope.ServiceProvider.GetRequiredService<SettingsService>().GetAsync();
-    if (!AppClock.TrySet(settings.TimeZone))
-        app.Logger.LogWarning("المنطقة الزمنية {TimeZone} مش معروفة، منستعمل {Default}", settings.TimeZone, AppClock.Zone.Id);
+    var clock = app.Services.GetRequiredService<IClock>();
+    if (!clock.TrySetZone(settings.TimeZone))
+        app.Logger.LogWarning("المنطقة الزمنية {TimeZone} مش معروفة، منستعمل {Default}", settings.TimeZone, clock.Zone.Id);
 }
 catch (Exception ex)
 {

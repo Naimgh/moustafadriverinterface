@@ -1,5 +1,5 @@
-using DeliveryTracker.Web.Data;
-using DeliveryTracker.Web.Data.Entities;
+using DeliveryTracker.Core.Data;
+using DeliveryTracker.Core.Data.Entities;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using MySql.Data.MySqlClient;

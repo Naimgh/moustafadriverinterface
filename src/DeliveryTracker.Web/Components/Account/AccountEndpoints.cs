@@ -1,5 +1,5 @@
-using DeliveryTracker.Web.Data.Entities;
-using DeliveryTracker.Web.Services;
+using DeliveryTracker.Core.Data.Entities;
+using DeliveryTracker.Core.Services;
 using Microsoft.AspNetCore.Antiforgery;
 using Microsoft.AspNetCore.Identity;
 

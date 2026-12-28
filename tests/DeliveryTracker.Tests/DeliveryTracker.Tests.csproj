@@ -27,7 +27,7 @@
   </ItemGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\..\src\DeliveryTracker.Web\DeliveryTracker.Web.csproj" />
+    <ProjectReference Include="..\..\src\DeliveryTracker.Core\DeliveryTracker.Core.csproj" />
   </ItemGroup>
 
   <ItemGroup>

@@ -1,6 +1,6 @@
 using DeliveryTracker.Tests.Infrastructure;
-using DeliveryTracker.Web.Data.Entities;
-using DeliveryTracker.Web.Services;
+using DeliveryTracker.Core.Data.Entities;
+using DeliveryTracker.Core.Services;
 
 namespace DeliveryTracker.Tests.Data;
 
@@ -122,7 +122,7 @@ public class OrderServiceTests(TestDatabase database) : DatabaseTest(database)
         var driver = await AddDriverAsync();
         var area = await AddAreaAsync();
         var order = await AddOrderAsync(driver, area, Day1, 10m, status: OrderStatus.Delivered);
-        Assert.Null(await Settlements.SettleAsync(driver.Id, Day1, 8.5m, null, "admin"));
+        Assert.Null(await Settlements.SettleAsync(driver.Id, Day1, 8.5m, null));
 
         Assert.Equal(OrderService.LockedMessage, await Orders.SetStatusAsync(order.Id, OrderStatus.Returned));
         Assert.Equal(OrderService.LockedMessage, await Orders.DeleteAsync(order.Id));

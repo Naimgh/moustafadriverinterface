@@ -1,4 +1,4 @@
-using DeliveryTracker.Web.Services.Import;
+using DeliveryTracker.Core.Services.Import;
 using Row = DeliveryTracker.Tests.Import.SyntheticTaskListPdf.Row;
 
 namespace DeliveryTracker.Tests.Import;

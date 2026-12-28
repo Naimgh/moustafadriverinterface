@@ -1,5 +1,6 @@
 <Solution>
   <Folder Name="/src/">
+    <Project Path="src/DeliveryTracker.Core/DeliveryTracker.Core.csproj" />
     <Project Path="src/DeliveryTracker.Web/DeliveryTracker.Web.csproj" />
   </Folder>
   <Folder Name="/tests/">
