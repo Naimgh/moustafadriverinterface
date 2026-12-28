@@ -41,6 +41,7 @@ public abstract class ApiTest(TestDatabase database) : IAsyncDisposable
 
     protected async Task StartAsync()
     {
+        database.SkipIfNotMySql();
         await database.ResetAsync(); // skips the test if no database is configured
         Environment.SetEnvironmentVariable("ConnectionStrings__Default", database.ConnectionString);
         Environment.SetEnvironmentVariable("RateLimiting__LoginPerMinute", "1000");

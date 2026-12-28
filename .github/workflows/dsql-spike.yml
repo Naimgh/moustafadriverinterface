@@ -1,0 +1,104 @@
+name: DSQL spike
+
+# Phase P3. Push a branch named spike/<anything>. This workflow:
+#   1. creates a temporary Aurora DSQL cluster in eu-central-1 (deletion protection off, tagged),
+#   2. runs the Core business-rule tests against it (same tests as the MySQL CI),
+#   3. writes a report to the run summary,
+#   4. ALWAYS deletes the cluster at the end, even if something failed.
+# AWS access comes from the role in infra/bootstrap/github-deploy-role.yaml (no stored keys).
+
+on:
+  push:
+    branches: ['spike/**']
+
+permissions:
+  id-token: write   # to get a short-lived AWS token through OIDC
+  contents: read
+
+concurrency:
+  group: dsql-spike
+  cancel-in-progress: false
+
+env:
+  AWS_REGION: eu-central-1
+  DOTNET_NOLOGO: true
+
+jobs:
+  spike:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Build
+        run: |
+          dotnet restore DeliveryTracker.slnx
+          dotnet build DeliveryTracker.slnx --no-restore --configuration Release
+
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+          role-session-name: dsql-spike-${{ github.run_id }}
+
+      - name: Create temporary DSQL cluster
+        id: cluster
+        run: |
+          ID=$(aws dsql create-cluster --no-deletion-protection-enabled \
+                 --tags Project=DeliveryTracker,Purpose=spike,Run=${{ github.run_id }} \
+                 --query identifier --output text)
+          echo "id=$ID" >> "$GITHUB_OUTPUT"
+          echo "Cluster $ID created, waiting until ACTIVE..."
+          START=$(date +%s)
+          aws dsql wait cluster-active --identifier "$ID"
+          echo "created_seconds=$(( $(date +%s) - START ))" >> "$GITHUB_OUTPUT"
+          echo "host=$ID.dsql.${AWS_REGION}.on.aws" >> "$GITHUB_OUTPUT"
+
+      - name: Run business-rule tests on DSQL
+        id: tests
+        continue-on-error: true
+        env:
+          HOST: ${{ steps.cluster.outputs.host }}
+        run: |
+          TOKEN=$(aws dsql generate-db-connect-admin-auth-token --hostname "$HOST" --region "$AWS_REGION" --expires-in 3600)
+          echo "::add-mask::$TOKEN"
+          export DT_TEST_PROVIDER=postgres
+          export DT_TEST_DEDICATED=1
+          export DT_TEST_CONNECTION="Host=$HOST;Port=5432;Database=postgres;Username=admin;Password=$TOKEN;SSL Mode=Require;Include Error Detail=false"
+          dotnet test DeliveryTracker.slnx --no-build --configuration Release \
+            --logger "trx;LogFileName=dsql.trx" --results-directory TestResults \
+            2>&1 | tee test-output.txt   # API tests skip themselves: the API still uses MySQL
+
+      - name: Report
+        if: always()
+        env:
+          CREATED: ${{ steps.cluster.outputs.created_seconds }}
+        run: |
+          {
+            echo "## DSQL spike"
+            echo "* Cluster ready in ${CREATED:-?} s"
+            echo
+            echo "### Schema"
+            echo '```'
+            find . -name dsql-schema-report.txt -path '*Release*' -exec cat {} \; 2>/dev/null | head -80 || echo "no schema report"
+            echo '```'
+            echo "### Tests"
+            echo '```'
+            grep -E "\[FAIL\]|Passed!|Failed!|Skipped!" test-output.txt | head -60 || true
+            echo '```'
+            echo "### Failure details"
+            echo '```'
+            grep -A6 -E "\[FAIL\]" test-output.txt | grep -vE "^\s*$" | head -150 || true
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          cat "$GITHUB_STEP_SUMMARY"
+
+      - name: Delete temporary DSQL cluster
+        if: always() && steps.cluster.outputs.id != ''
+        run: |
+          aws dsql delete-cluster --identifier "${{ steps.cluster.outputs.id }}" --query status --output text
+          echo "Deleted ${{ steps.cluster.outputs.id }}"
