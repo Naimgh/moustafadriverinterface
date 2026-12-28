@@ -2,4 +2,7 @@
   <Folder Name="/src/">
     <Project Path="src/DeliveryTracker.Web/DeliveryTracker.Web.csproj" />
   </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/DeliveryTracker.Tests/DeliveryTracker.Tests.csproj" />
+  </Folder>
 </Solution>

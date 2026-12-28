@@ -1,0 +1,44 @@
+# Approved Decisions — Delivery Tracker Modernization
+
+Approved by the owner on 2026-12-28. These override the recommendations in the other documents where they differ.
+
+| # | Decision | Approved choice | What it changes |
+| --- | --- | --- | --- |
+| D1 | New UI | **React + TypeScript + Vite + MUI (RTL)** | UI effort 22–28 dev-days (`MIGRATION_PLAN.md` P5) |
+| D2 | Database | **Aurora DSQL** (first chose RDS MySQL; changed to DSQL on 2026-12-28 because the budget is about $5/month) | P3 spike still required; RDS MySQL stays the fallback if the spike fails |
+| D3 | Login | **Keep ASP.NET Core Identity** (no Cognito) | See "Login on Lambda" below |
+| D4 | Region | **eu-central-1 (Frankfurt)** | — |
+| D5 | Order status rules | **Keep free switching between statuses** (parity), and record every change in the audit log | No new restriction; mistakes stay one click to fix |
+| D6 | Additions | **Yes**: audit log, concurrency token on orders, idempotency keys | `DATABASE_DESIGN.md` §6 |
+| D7 | Interim hosting | **No Hetzner**: go straight to AWS | `DEPLOY.md` stays in the repo but is not used |
+
+## Facts from the owner that change the plan
+
+| Fact | Effect |
+| --- | --- |
+| **No real data yet** | No data migration (P6 drops to schema creation + seed). Cutover is simply "go live". Rollback = redeploy previous version |
+| About **100 orders/day** on average (not 350) | ~80,000 API requests/month. Lambda, API Gateway, CloudFront, S3 stay inside free allowances; DSQL expected $0–2/month |
+| **No domain** | Use the default `https://xxxx.cloudfront.net` address. A domain can be added later (Route 53 or any registrar, ~$10–15/year) |
+| **Budget about $5/month** | Fits the DSQL design (expected ≈ $0.50–3/month). Budgets alerts at $3, $5 and $10 |
+
+## Login on Lambda with ASP.NET Identity (D3)
+
+* The React app and the API are served from the **same CloudFront address** (`/` → S3, `/api/*` → API Gateway),
+  so the Identity **cookie** works without cross-site problems. Cookie: `Secure`, `HttpOnly`, `SameSite=Strict`.
+* Antiforgery: the API requires an `X-XSRF-TOKEN` header on every write, issued by `GET /api/v1/antiforgery`.
+* Lambda instances are stateless, so the cookie-encryption keys (Data Protection) are stored **in the database**
+  (`PersistKeysToDbContext`), not in `App_Data/keys`.
+* Identity tables (`AspNet*`) move to DSQL with the other tables. Passwords are re-created at go-live (no real users yet).
+* Lockout, security stamp and roles Admin/Staff keep working as today. Login gets rate limiting (API Gateway throttling + lockout).
+* No VPC is needed at all: DSQL uses IAM tokens from the Lambda role, so there is no NAT or endpoint cost.
+
+## Updated totals
+
+| Item | Before | Now |
+| --- | --- | --- |
+| Effort | 59–78 dev-days (React) | **≈ 52–70 dev-days** (no data migration, no Cognito work) |
+| Monthly AWS cost | $1–4 (DSQL) | **≈ $0.50–3** at 100 orders/day |
+
+## Next phase
+
+P0 — tests on the current code (started 2026-12-28): `tests/DeliveryTracker.Tests`, `.github/workflows/ci.yml`.
