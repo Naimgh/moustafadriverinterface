@@ -1,15 +1,15 @@
 name: Generate EF migration
 
 # Push a branch named gen/<MigrationName> (for example gen/AddAuditLog).
-# This creates the migration with `dotnet ef` and uploads it as the artifact "migration".
-# Review it, then commit it to your working branch. Nothing is pushed by this workflow.
+# This creates the migration with `dotnet ef` and commits it back to that same gen/ branch
+# (never to any other branch). Review it, then bring it into your working branch.
 
 on:
   push:
     branches: ['gen/**']
 
 permissions:
-  contents: read
+  contents: write  # only used to commit the generated migration back to this gen/ branch
 
 jobs:
   generate:
@@ -51,9 +51,13 @@ jobs:
             --startup-project src/DeliveryTracker.Web \
             --output migration.sql
 
-      - uses: actions/upload-artifact@v4
-        with:
-          name: migration
-          path: |
-            src/DeliveryTracker.Core/Migrations/
-            migration.sql
+      - name: Commit the migration to this gen/ branch
+        env:
+          NAME: ${{ steps.name.outputs.name }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          mkdir -p artifacts && mv migration.sql "artifacts/$NAME.sql"
+          git add src/DeliveryTracker.Core/Migrations artifacts
+          git commit -m "Generated migration $NAME"
+          git push origin "HEAD:$GITHUB_REF_NAME"
