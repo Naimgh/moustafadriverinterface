@@ -20,6 +20,7 @@
     <Using Include="Xunit" />
     <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.*" />
     <PackageReference Include="xunit.v3" Version="3.*" />
+    <PackageReference Include="Microsoft.AspNetCore.Mvc.Testing" Version="10.0.*" />
     <PackageReference Include="xunit.runner.visualstudio" Version="3.*">
       <PrivateAssets>all</PrivateAssets>
       <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
@@ -28,6 +29,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\DeliveryTracker.Core\DeliveryTracker.Core.csproj" />
+    <ProjectReference Include="..\..\src\DeliveryTracker.Api\DeliveryTracker.Api.csproj" />
   </ItemGroup>
 
   <ItemGroup>

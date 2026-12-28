@@ -17,6 +17,9 @@ public sealed class TestDatabase : IAsyncLifetime
 
     private DbContextOptions<AppDbContext>? _options;
 
+    /// <summary>For the API tests, which start the real API against this database.</summary>
+    public string? ConnectionString { get; private set; }
+
     /// <summary>Set when no test database is configured: database tests are then skipped.</summary>
     public string? SkipReason { get; private set; }
 
@@ -34,6 +37,7 @@ public sealed class TestDatabase : IAsyncLifetime
             throw new InvalidOperationException(
                 "Refusing to run: the test database name must contain 'test' (tests delete all data in it).");
 
+        ConnectionString = connectionString;
         _options = new DbContextOptionsBuilder<AppDbContext>().UseMySQL(connectionString).Options;
 
         await using var db = new AppDbContext(_options);
@@ -62,6 +66,7 @@ public sealed class TestDatabase : IAsyncLifetime
         await db.Drivers.ExecuteDeleteAsync();
         await db.Areas.ExecuteDeleteAsync();
         await db.Settings.ExecuteDeleteAsync();
+        await db.Users.ExecuteDeleteAsync(); // their roles and claims go with them (cascade)
 
         db.Settings.AddRange(
             new AppSetting { Key = SettingKeys.CompanyName, Value = "شركة التوصيل" },
