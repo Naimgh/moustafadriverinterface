@@ -53,7 +53,8 @@ public class OrderServiceTests(TestDatabase database) : DatabaseTest(database)
         Assert.Null(await Orders.SaveAsync(order));
         Assert.Equal(1.50m, (await GetOrderAsync(order.Id)).Commission);
 
-        // Move to another driver: commission is taken again
+        // Move to another driver: commission is taken again (reload first: the edit above made a new version)
+        order = await GetOrderAsync(order.Id);
         order.DriverId = second.Id;
         Assert.Null(await Orders.SaveAsync(order));
         Assert.Equal(3m, (await GetOrderAsync(order.Id)).Commission);
