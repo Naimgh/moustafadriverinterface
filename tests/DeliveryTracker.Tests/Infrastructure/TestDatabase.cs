@@ -49,7 +49,7 @@ public sealed class TestDatabase : IAsyncLifetime
     }
 
     public IDbContextFactory<AppDbContext> Factory =>
-        new Factory(_options ?? throw new InvalidOperationException(SkipReason ?? "Test database not ready."));
+        new OptionsFactory(_options ?? throw new InvalidOperationException(SkipReason ?? "Test database not ready."));
 
     /// <summary>Empties the business tables and restores the default settings.</summary>
     public async Task ResetAsync()
@@ -83,7 +83,7 @@ public sealed class TestDatabase : IAsyncLifetime
         return config["ConnectionString"];
     }
 
-    private sealed class Factory(DbContextOptions<AppDbContext> options) : IDbContextFactory<AppDbContext>
+    private sealed class OptionsFactory(DbContextOptions<AppDbContext> options) : IDbContextFactory<AppDbContext>
     {
         public AppDbContext CreateDbContext() => new(options);
     }
