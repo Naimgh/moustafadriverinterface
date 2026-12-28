@@ -46,8 +46,8 @@ Approved by the owner on 2026-12-28. These override the recommendations in the o
 | P0 Safety net | **Done 2026-12-29** | 56 characterization tests + CI on GitHub (MySQL container) |
 | P1 Extract layers | **Done 2026-12-29** | See below. 61 tests green |
 | P2 JSON API | **Done 2026-12-29** (part 1) | `DeliveryTracker.Api`, see `API.md`. 73 tests green |
-| P2 part 2 | Next | D6: audit log, order concurrency token, idempotency keys |
-| P3 DSQL spike | After P2 | |
+| P2 part 2 | **Done 2026-12-29** | D6: audit log, order versions, idempotency keys. 84 tests green |
+| P3 DSQL spike | **Next** | |
 
 ### P1 as built
 
@@ -69,3 +69,11 @@ Approved by the owner on 2026-12-28. These override the recommendations in the o
 * Money is sent as a JSON number (2 decimals), not as a string: amounts are small, and numbers keep the React code simple.
 * The PDF import accepts a multipart upload for now; P4 moves the upload to S3 with the same response.
 * The Blazor app is unchanged and keeps working on the same database.
+
+### P2 part 2 as built (D6)
+
+* Migration `AddAuditVersionsIdempotency` (additive only): `Orders.Version` (existing orders = 1), tables `AuditLog`, `IdempotencyRecords`.
+* Order versions are checked in the Core services, so the Blazor app gets the same protection (its edit dialog and status buttons send the version).
+* Audit lines are written in the same database save as the change (a transaction for new orders, which need their id first).
+* Migrations are generated on GitHub: push a branch `gen/<MigrationName>`; the "Generate EF migration" workflow commits the
+  migration back to that branch; review it and bring the files into `modernization`. Delete the `gen/` branch afterwards.

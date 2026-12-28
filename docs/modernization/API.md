@@ -27,7 +27,8 @@ dotnet run
 | 400 | a rule was broken (missing field, short phone, duplicate name, …) |
 | 401 | not signed in / wrong password / locked account |
 | 403 | admin only |
-| 409 | conflict: the driver's day is closed (orders locked), already closed, or a later day is closed |
+| 409 | conflict: the driver's day is closed (orders locked), already closed, a later day is closed, or someone else changed the order (old `version`) |
+| 422 | the same `Idempotency-Key` was sent with a different request |
 
 ## Security
 
@@ -52,9 +53,9 @@ dotnet run
 | GET | `/dashboard?date=` | signed in | day summary |
 | GET | `/orders?date=&driverId=&status=` | signed in | whole day, newest first |
 | GET | `/orders/search?text=&areaId=&driverId=&status=&from=&to=&limit=` | signed in | all days; `limit` ≤ 200; totals cover all matches |
-| POST | `/orders` | signed in | new order (starts as Assigned) |
-| PUT | `/orders/{id}` | signed in | full edit; send the order's `status` |
-| PATCH | `/orders/{id}/status` | signed in | `{ status }` |
+| POST | `/orders` | signed in | new order (starts as Assigned); **201** `{ id }`; supports `Idempotency-Key` |
+| PUT | `/orders/{id}` | signed in | full edit; send the order's `status` and the `version` you loaded |
+| PATCH | `/orders/{id}/status` | signed in | `{ status, version }` |
 | DELETE | `/orders/{id}` | signed in | |
 | GET | `/drivers` | signed in | |
 | POST / PUT `{id}` / PATCH `{id}/active` / DELETE `{id}` | `/drivers` | admin | |
@@ -67,13 +68,24 @@ dotnet run
 | DELETE | `/settlements/{driverId}/{day}` | admin | reopen; latest settlement only |
 | GET | `/settlements/export?date=` | signed in | `.xlsx` |
 | POST | `/imports/parse` | signed in | multipart, field `files` (≤ 10 PDFs, ≤ 5 MB each); nothing saved |
-| POST | `/imports/commit` | signed in | `{ rows: [{ row, orderDate, areaId | newAreaName, driverId }], remember }`; new areas need admin |
+| POST | `/imports/commit` | signed in | `{ rows: [{ row, orderDate, areaId | newAreaName, driverId }], remember }`; new areas need admin; supports `Idempotency-Key` |
 | GET / POST / PUT `{id}` / DELETE `{id}` | `/users` | admin | |
 | POST | `/users/{id}/reset-password` | admin | `{ password }` |
 | PATCH | `/users/{id}/disabled` | admin | `{ disabled }` |
+| GET | `/audit?entity=&entityId=&from=&to=&limit=` | admin | who changed what: `Order` (id) or `Settlement` (`driverId/yyyy-MM-dd`) |
+
+## Safe edits and retries
+
+* **Versions.** Every order has a `version` (starts at 1, +1 on every change). Send the version you loaded with PUT and
+  PATCH status. If someone changed the order meanwhile you get **409** and nothing is overwritten: reload and try again.
+  `version: 0` skips the check.
+* **Idempotency-Key.** For `POST /orders` and `POST /imports/commit`, send a unique `Idempotency-Key` header (a new GUID per
+  user action, reused on retries). A retry returns the first answer and never saves twice. Keys are kept 24 hours.
+  Failed calls are not remembered, so a corrected request may reuse the key.
+* **Audit log.** Creating, editing, changing status and deleting orders, and closing and reopening days are recorded with
+  the user and the before/after values, in the same database save as the change itself.
 
 ## Not yet (planned)
 
-* Audit log, concurrency token on orders, `Idempotency-Key` on order create and import commit (approved, D6) — next step.
 * On AWS (P4): Data Protection keys stored in the database (shared by all Lambda instances), PDF upload through S3,
   DSQL instead of MySQL (P3).
