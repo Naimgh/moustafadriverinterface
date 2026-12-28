@@ -60,6 +60,8 @@ public sealed class TestDatabase : IAsyncLifetime
     {
         SkipIfUnavailable();
         await using var db = Factory.CreateDbContext();
+        await db.AuditLog.ExecuteDeleteAsync();
+        await db.IdempotencyRecords.ExecuteDeleteAsync();
         await db.Orders.ExecuteDeleteAsync();
         await db.Settlements.ExecuteDeleteAsync();
         await db.ImportAliases.ExecuteDeleteAsync();

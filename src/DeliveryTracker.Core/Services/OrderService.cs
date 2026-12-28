@@ -66,7 +66,7 @@ public class OrderSearchCriteria
 public record OrderSearchResult(List<Order> Items, int TotalCount, DaySummary Summary);
 
 /// <summary>كل العمليات على الطلبيات.</summary>
-public class OrderService(IDbContextFactory<AppDbContext> dbFactory, SettingsService settingsService)
+public class OrderService(IDbContextFactory<AppDbContext> dbFactory, SettingsService settingsService, ICurrentUser currentUser)
 {
     public async Task<List<Order>> GetForDayAsync(DateTime day)
     {
@@ -141,6 +141,8 @@ public class OrderService(IDbContextFactory<AppDbContext> dbFactory, SettingsSer
 
     /// <summary>
     /// بيزيد طلبية (Id = 0) أو بيعدّلها. بيرجّع رسالة خطأ للمستخدم، أو null إذا انحفظت.
+    /// بعد إضافة ناجحة، <c>input.Id</c> بيصير رقم الطلبية الجديدة.
+    /// بالتعديل: إذا <c>input.Version</c> أكبر من 0 ومش نفس نسخة الطلبية هلّق، بيرجّع <see cref="ConflictMessage"/>.
     /// </summary>
     public async Task<string?> SaveAsync(Order input)
     {
@@ -162,6 +164,7 @@ public class OrderService(IDbContextFactory<AppDbContext> dbFactory, SettingsSer
 
         Order entity;
         bool driverChanged;
+        Dictionary<string, object?>? before = null;
         if (input.Id == 0)
         {
             if (!driver.IsActive) return $"{driver.Name} موقوف، ما فيك تعطيه طلبيات.";
@@ -180,6 +183,9 @@ public class OrderService(IDbContextFactory<AppDbContext> dbFactory, SettingsSer
                 ?? throw new InvalidOperationException("الطلبية مش موجودة.");
             if (await SettlementService.IsLockedAsync(db, entity.DriverId, entity.OrderDate))
                 return LockedMessage;
+            if (input.Version > 0 && input.Version != entity.Version)
+                return ConflictMessage;
+            before = Audit.Snapshot(entity);
             driverChanged = entity.DriverId != input.DriverId;
             ApplyStatus(entity, input.Status);
         }
@@ -201,19 +207,63 @@ public class OrderService(IDbContextFactory<AppDbContext> dbFactory, SettingsSer
             entity.Commission = driver.CommissionPerOrder ?? settings.DefaultDeliveryFee;
         }
 
-        await db.SaveChangesAsync();
+        var userName = await currentUser.GetUserNameAsync();
+        try
+        {
+            if (before is null)
+            {
+                // طلبية جديدة: منحتاج رقمها قبل سطر السجل، فالاتنين بنفس الـ transaction
+                await using var tx = await db.Database.BeginTransactionAsync();
+                await db.SaveChangesAsync();
+                db.AuditLog.Add(Audit.Entry(userName, AuditActions.Created, "Order", entity.Id.ToString(), Audit.Snapshot(entity)));
+                await db.SaveChangesAsync();
+                await tx.CommitAsync();
+                input.Id = entity.Id;
+            }
+            else
+            {
+                var changes = Audit.Diff(before, Audit.Snapshot(entity));
+                if (changes.Count > 0)
+                {
+                    entity.Version++;
+                    db.AuditLog.Add(Audit.Entry(userName, AuditActions.Updated, "Order", entity.Id.ToString(), changes));
+                }
+                await db.SaveChangesAsync();
+            }
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            return ConflictMessage;
+        }
         return null;
     }
 
-    /// <summary>بيرجّع رسالة خطأ (مثلاً اليوم مسكّر) أو null.</summary>
-    public async Task<string?> SetStatusAsync(int id, OrderStatus status)
+    /// <summary>
+    /// بيرجّع رسالة خطأ (مثلاً اليوم مسكّر) أو null.
+    /// إذا <paramref name="expectedVersion"/> موجود ومش نفس نسخة الطلبية هلّق، بيرجّع <see cref="ConflictMessage"/>.
+    /// </summary>
+    public async Task<string?> SetStatusAsync(int id, OrderStatus status, int? expectedVersion = null)
     {
         await using var db = await dbFactory.CreateDbContextAsync();
         var order = await db.Orders.FindAsync(id);
         if (order is null) return "الطلبية مش موجودة.";
         if (await SettlementService.IsLockedAsync(db, order.DriverId, order.OrderDate)) return LockedMessage;
+        if (expectedVersion is > 0 && expectedVersion != order.Version) return ConflictMessage;
+        if (order.Status == status) return null;
+
+        var old = order.Status;
         ApplyStatus(order, status);
-        await db.SaveChangesAsync();
+        order.Version++;
+        db.AuditLog.Add(Audit.Entry(await currentUser.GetUserNameAsync(), AuditActions.StatusChanged, "Order", id.ToString(),
+            new Dictionary<string, object?[]> { ["status"] = [old.ToString(), status.ToString()] }));
+        try
+        {
+            await db.SaveChangesAsync();
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            return ConflictMessage;
+        }
         return null;
     }
 
@@ -225,9 +275,20 @@ public class OrderService(IDbContextFactory<AppDbContext> dbFactory, SettingsSer
         if (order is null) return null;
         if (await SettlementService.IsLockedAsync(db, order.DriverId, order.OrderDate)) return LockedMessage;
         db.Orders.Remove(order);
-        await db.SaveChangesAsync();
+        db.AuditLog.Add(Audit.Entry(await currentUser.GetUserNameAsync(), AuditActions.Deleted, "Order", id.ToString(), Audit.Snapshot(order)));
+        try
+        {
+            await db.SaveChangesAsync();
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            return ConflictMessage;
+        }
         return null;
     }
+
+    public const string ConflictMessage =
+        "حدا تاني عدّل هالطلبية هلّق. حدّث الصفحة وجرّب مرّة تانية.";
 
     public const string LockedMessage =
         "طلبيات هالدرايفر بهاليوم مسكّرة (انعمل تسكير). المدير بيقدر يفتح التسكير من صفحة التسكير اليومي.";

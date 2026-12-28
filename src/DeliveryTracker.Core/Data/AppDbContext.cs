@@ -15,6 +15,8 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : IdentityDbCo
     public DbSet<Order> Orders => Set<Order>();
     public DbSet<Settlement> Settlements => Set<Settlement>();
     public DbSet<ImportAlias> ImportAliases => Set<ImportAlias>();
+    public DbSet<AuditEntry> AuditLog => Set<AuditEntry>();
+    public DbSet<IdempotencyRecord> IdempotencyRecords => Set<IdempotencyRecord>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -81,6 +83,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : IdentityDbCo
             e.Property(x => x.Amount).HasPrecision(10, 2);
             e.Property(x => x.Commission).HasPrecision(10, 2);
             e.Property(x => x.Status).HasConversion<int>();
+            e.Property(x => x.Version).IsConcurrencyToken().HasDefaultValue(1);
 
             // ما فيك تحذف درايفر أو منطقة إلهم طلبيات: بتوقّفهم بدالها
             e.HasOne(x => x.Area).WithMany().HasForeignKey(x => x.AreaId).OnDelete(DeleteBehavior.Restrict);
@@ -119,6 +122,29 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : IdentityDbCo
             e.Property(x => x.Kind).HasMaxLength(20).IsRequired();
             e.Property(x => x.Text).HasMaxLength(150).IsRequired();
             e.HasIndex(x => new { x.Kind, x.Text }).IsUnique();
+        });
+
+        modelBuilder.Entity<AuditEntry>(e =>
+        {
+            e.ToTable("AuditLog");
+            e.HasKey(x => x.Id);
+            e.Property(x => x.UserName).HasMaxLength(128).IsRequired();
+            e.Property(x => x.Action).HasMaxLength(30).IsRequired();
+            e.Property(x => x.Entity).HasMaxLength(30).IsRequired();
+            e.Property(x => x.EntityId).HasMaxLength(50).IsRequired();
+            e.Property(x => x.Changes).HasMaxLength(4000);
+            e.HasIndex(x => x.At);
+            e.HasIndex(x => new { x.Entity, x.EntityId });
+        });
+
+        modelBuilder.Entity<IdempotencyRecord>(e =>
+        {
+            e.ToTable("IdempotencyRecords");
+            e.HasKey(x => new { x.UserName, x.Key });
+            e.Property(x => x.UserName).HasMaxLength(128);
+            e.Property(x => x.Key).HasMaxLength(100);
+            e.Property(x => x.RequestHash).HasMaxLength(64).IsRequired();
+            e.HasIndex(x => x.CreatedAt);
         });
     }
 }

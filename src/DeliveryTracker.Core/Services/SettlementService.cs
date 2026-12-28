@@ -130,7 +130,7 @@ public class SettlementService(IDbContextFactory<AppDbContext> dbFactory, ICurre
 
         var due = summary.Net + previous;
 
-        db.Settlements.Add(new Settlement
+        var settlement = new Settlement
         {
             DriverId = driverId,
             Day = date,
@@ -145,7 +145,9 @@ public class SettlementService(IDbContextFactory<AppDbContext> dbFactory, ICurre
             Notes = string.IsNullOrWhiteSpace(notes) ? null : notes.Trim(),
             SettledAt = DateTime.UtcNow,
             SettledBy = settledBy,
-        });
+        };
+        db.Settlements.Add(settlement);
+        db.AuditLog.Add(Audit.Entry(settledBy, AuditActions.Settled, "Settlement", Audit.SettlementId(driverId, date), Numbers(settlement)));
 
         try
         {
@@ -176,9 +178,25 @@ public class SettlementService(IDbContextFactory<AppDbContext> dbFactory, ICurre
             return "في تسكير بعد هاليوم. افتح الأيام اللي بعده أوّل (من الأحدث للأقدم).";
 
         db.Settlements.Remove(settlement);
+        db.AuditLog.Add(Audit.Entry(await currentUser.GetUserNameAsync(), AuditActions.Reopened, "Settlement",
+            Audit.SettlementId(driverId, date), Numbers(settlement)));
         await db.SaveChangesAsync();
         return null;
     }
+
+    private static Dictionary<string, object?> Numbers(Settlement s) => new()
+    {
+        ["deliveredCount"] = s.DeliveredCount,
+        ["returnedCount"] = s.ReturnedCount,
+        ["collectedAmount"] = s.CollectedAmount,
+        ["commission"] = s.Commission,
+        ["previousBalance"] = s.PreviousBalance,
+        ["amountDue"] = s.AmountDue,
+        ["amountReceived"] = s.AmountReceived,
+        ["balance"] = s.Balance,
+        ["notes"] = s.Notes,
+        ["settledBy"] = s.SettledBy,
+    };
 
     /// <summary>هل طلبيات هالدرايفر بهاليوم مقفولة (مسكّرة)؟</summary>
     public static Task<bool> IsLockedAsync(AppDbContext db, int driverId, DateTime day)

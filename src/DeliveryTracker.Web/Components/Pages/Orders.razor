@@ -348,6 +348,7 @@
         DriverId = o.DriverId,
         Status = o.Status,
         Notes = o.Notes,
+        Version = o.Version, // إذا حدا تاني عدّلها بالنص، الحفظ بيرجّع رسالة بدل ما يمحي تعديله
     }, isNew: false);
 
     private async Task OpenDialogAsync(string title, Order order, bool isNew)
@@ -385,7 +386,7 @@
     {
         try
         {
-            var error = await OrderSvc.SetStatusAsync(o.Id, status);
+            var error = await OrderSvc.SetStatusAsync(o.Id, status, o.Version);
             if (error is not null)
             {
                 Snackbar.Add(error, Severity.Warning);
@@ -393,6 +394,7 @@
                 return;
             }
             // منحدّث السطر محلياً بدل ما نعيد تحميل كل اليوم
+            if (o.Status != status) o.Version++;
             o.Status = status;
         }
         catch (Exception ex)

@@ -95,6 +95,7 @@ builder.Services.AddScoped<UserService>();
 builder.Services.AddScoped<SettlementService>();
 builder.Services.AddScoped<ImportService>();
 builder.Services.AddScoped<ImportCommitService>();
+builder.Services.AddScoped<AuditService>();
 
 var app = builder.Build();
 
@@ -130,6 +131,7 @@ AdminDataEndpoints.Map(api);
 SettlementEndpoints.Map(api);
 ImportEndpoints.Map(api);
 UserEndpoints.Map(api);
+AuditEndpoints.Map(api);
 
 app.MapGet("/health", () => Results.Ok(new { status = "ok" })).AllowAnonymous();
 

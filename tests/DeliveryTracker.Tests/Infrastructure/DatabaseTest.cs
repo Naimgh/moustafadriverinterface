@@ -28,6 +28,7 @@ public abstract class DatabaseTest(TestDatabase database)
     protected DriverService Drivers { get; private set; } = null!;
     protected AreaService Areas { get; private set; } = null!;
     protected ImportService Import { get; private set; } = null!;
+    protected AuditService AuditLog { get; private set; } = null!;
 
     protected async Task StartAsync()
     {
@@ -36,7 +37,8 @@ public abstract class DatabaseTest(TestDatabase database)
         User = new TestCurrentUser(); // admin unless a test calls User.BecomeStaff()
         Clock = new ZonedClock();
         Settings = new SettingsService(Factory, Clock, User);
-        Orders = new OrderService(Factory, Settings);
+        Orders = new OrderService(Factory, Settings, User);
+        AuditLog = new AuditService(Factory, User);
         Settlements = new SettlementService(Factory, User);
         Drivers = new DriverService(Factory, User);
         Areas = new AreaService(Factory, User);

@@ -1,4 +1,5 @@
 using DeliveryTracker.Core.Data.Entities;
+using DeliveryTracker.Api.Security;
 using DeliveryTracker.Core.Services;
 
 namespace DeliveryTracker.Api.Endpoints;
@@ -50,14 +51,20 @@ internal static class OrderEndpoints
                 result.Items.Select(OrderDto.From).ToList(), result.TotalCount, DaySummaryDto.From(result.Summary)));
         });
 
+        // Send an "Idempotency-Key" header (any unique text, e.g. a GUID) so a retry never creates the order twice.
         group.MapPost("", async (OrderInput input, OrderService orders) =>
-            ApiResults.From(await orders.SaveAsync(input.ToModel(0))));
+            {
+                var order = input.ToModel(0);
+                return ApiResults.From(await orders.SaveAsync(order),
+                    () => TypedResults.Created($"/api/v1/orders/{order.Id}", new CreatedDto(order.Id)));
+            })
+            .AddEndpointFilter<IdempotencyFilter>();
 
         group.MapPut("/{id:int}", async (int id, OrderInput input, OrderService orders) =>
             ApiResults.From(await orders.SaveAsync(input.ToModel(id))));
 
         group.MapPatch("/{id:int}/status", async (int id, StatusInput input, OrderService orders) =>
-            ApiResults.From(await orders.SetStatusAsync(id, input.Status)));
+            ApiResults.From(await orders.SetStatusAsync(id, input.Status, input.Version)));
 
         group.MapDelete("/{id:int}", async (int id, OrderService orders) =>
             ApiResults.From(await orders.DeleteAsync(id)));

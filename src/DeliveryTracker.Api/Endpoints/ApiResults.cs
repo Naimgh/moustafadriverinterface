@@ -11,6 +11,7 @@ internal static class ApiResults
     private static readonly string[] ConflictMessages =
     [
         OrderService.LockedMessage,
+        OrderService.ConflictMessage,
         "هالدرايفر مسكّر بهاليوم من قبل.",
         "هالدرايفر انسكّر بهاليوم من شي حدا تاني هلّق.",
     ];

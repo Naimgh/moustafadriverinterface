@@ -50,20 +50,23 @@ public record ActiveInput(bool IsActive);
 public record OrderDto(
     int Id, DateOnly OrderDate, string? Reference, string? CustomerName, string CustomerPhone,
     int AreaId, string? AreaName, string? Address, decimal Amount, int DriverId, string? DriverName,
-    OrderStatus Status, decimal Commission, string? Notes, DateTime CreatedAt, DateTime? DeliveredAt)
+    OrderStatus Status, decimal Commission, string? Notes, DateTime CreatedAt, DateTime? DeliveredAt, int Version)
 {
     public static OrderDto From(Order o) => new(
         o.Id, DateOnly.FromDateTime(o.OrderDate), o.Reference, o.CustomerName, o.CustomerPhone,
         o.AreaId, o.Area?.Name, o.Address, o.Amount, o.DriverId, o.Driver?.Name,
-        o.Status, o.Commission, o.Notes, Utc(o.CreatedAt), o.DeliveredAt is { } d ? Utc(d) : null);
+        o.Status, o.Commission, o.Notes, Utc(o.CreatedAt), o.DeliveredAt is { } d ? Utc(d) : null, o.Version);
 
     private static DateTime Utc(DateTime value) => DateTime.SpecifyKind(value, DateTimeKind.Utc);
 }
 
-/// <summary>For PUT, <see cref="Status"/> is the order's status after the edit. POST always starts as Assigned.</summary>
+/// <summary>
+/// For PUT, <see cref="Status"/> is the order's status after the edit, and <see cref="Version"/> the version
+/// the user loaded (409 if someone changed the order since; 0 = don't check). POST always starts as Assigned.
+/// </summary>
 public record OrderInput(
     DateOnly OrderDate, string? Reference, string? CustomerName, string? CustomerPhone, int AreaId,
-    string? Address, decimal Amount, int DriverId, string? Notes, OrderStatus Status = OrderStatus.Assigned)
+    string? Address, decimal Amount, int DriverId, string? Notes, OrderStatus Status = OrderStatus.Assigned, int Version = 0)
 {
     public Order ToModel(int id) => new()
     {
@@ -78,10 +81,14 @@ public record OrderInput(
         DriverId = DriverId,
         Notes = Notes,
         Status = Status,
+        Version = Version,
     };
 }
 
-public record StatusInput(OrderStatus Status);
+/// <summary><see cref="Version"/>: the version the user loaded (0 = don't check).</summary>
+public record StatusInput(OrderStatus Status, int Version = 0);
+
+public record CreatedDto(int Id);
 
 public record DaySummaryDto(int Total, int Assigned, int Delivered, int Returned, decimal DeliveredAmount, decimal DeliveredCommission, decimal Net)
 {
@@ -130,6 +137,13 @@ public record ParseResultDto(
 public record ImportRowInput(TaskListRow Row, DateOnly OrderDate, int? AreaId, string? NewAreaName, int DriverId);
 public record ImportCommitInput(List<ImportRowInput> Rows, bool Remember);
 public record ImportOutcomeDto(string IssueNum, string? Error);
+
+// ---------- audit ----------
+public record AuditDto(long Id, DateTime At, string UserName, string Action, string Entity, string EntityId, string? Changes)
+{
+    public static AuditDto From(AuditEntry a) =>
+        new(a.Id, DateTime.SpecifyKind(a.At, DateTimeKind.Utc), a.UserName, a.Action, a.Entity, a.EntityId, a.Changes);
+}
 
 // ---------- users ----------
 public record CreateUserInput(string? FullName, string? UserName, string? Password, string? Role);

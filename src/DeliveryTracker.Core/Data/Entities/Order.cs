@@ -53,4 +53,10 @@ public class Order
     public DateTime CreatedAt { get; set; }
 
     public DateTime? DeliveredAt { get; set; }
+
+    /// <summary>
+    /// رقم النسخة: بيزيد مع كل تعديل. إذا حدا تاني عدّل الطلبية بعد ما فتحتها، الحفظ بينرفض
+    /// بدل ما يمحي تعديله.
+    /// </summary>
+    public int Version { get; set; } = 1;
 }

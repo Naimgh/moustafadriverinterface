@@ -1,3 +1,4 @@
+using DeliveryTracker.Api.Security;
 using DeliveryTracker.Core.Services.Import;
 
 namespace DeliveryTracker.Api.Endpoints;
@@ -62,6 +63,7 @@ internal static class ImportEndpoints
                 input.Remember);
 
             return TypedResults.Ok(outcomes.Select(o => new ImportOutcomeDto(o.Row.IssueNum, o.Error)).ToList());
-        });
+        })
+        .AddEndpointFilter<IdempotencyFilter>();
     }
 }
