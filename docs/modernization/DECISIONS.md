@@ -45,7 +45,9 @@ Approved by the owner on 2026-12-28. These override the recommendations in the o
 | --- | --- | --- |
 | P0 Safety net | **Done 2026-12-29** | 56 characterization tests + CI on GitHub (MySQL container) |
 | P1 Extract layers | **Done 2026-12-29** | See below. 61 tests green |
-| P2 JSON API | Next | |
+| P2 JSON API | **Done 2026-12-29** (part 1) | `DeliveryTracker.Api`, see `API.md`. 73 tests green |
+| P2 part 2 | Next | D6: audit log, order concurrency token, idempotency keys |
+| P3 DSQL spike | After P2 | |
 
 ### P1 as built
 
@@ -58,3 +60,12 @@ Approved by the owner on 2026-12-28. These override the recommendations in the o
 * `Settlement.SettledBy` is taken from the signed-in user instead of a value passed by the page.
 * MudBlazor removed from the business code (`OrderStatusColors` lives in the UI).
 * Migrations now live in Core: `dotnet ef migrations add <Name> --project ../DeliveryTracker.Core` from `src/DeliveryTracker.Web`.
+
+### P2 as built
+
+* New project `src/DeliveryTracker.Api` (minimal APIs) referencing Core only. Lambda hosting is wired and inactive locally.
+* Auth: Identity cookie (`Secure`, `HttpOnly`, `SameSite=Strict`), 401/403 instead of redirects, `X-XSRF-TOKEN` on all changes,
+  login rate limit. Admin policy on endpoints, plus the Core checks from P1.
+* Money is sent as a JSON number (2 decimals), not as a string: amounts are small, and numbers keep the React code simple.
+* The PDF import accepts a multipart upload for now; P4 moves the upload to S3 with the same response.
+* The Blazor app is unchanged and keeps working on the same database.

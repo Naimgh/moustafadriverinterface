@@ -140,7 +140,7 @@ Authorization policies (enforced in the API, not just hidden in the UI):
 ## 7. API design
 
 Base path `/api/v1`. JSON. Errors as RFC 9457 Problem Details. Dates `yyyy-MM-dd` (business day in the configured time zone);
-timestamps UTC ISO-8601. Money as decimal strings with 2 places (never floats in JSON).
+timestamps UTC ISO-8601. Money as JSON numbers with 2 decimals (see DECISIONS.md, P2).
 
 ### 7.1 Routes
 

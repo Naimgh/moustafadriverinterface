@@ -455,3 +455,18 @@ dotnet test
 ```
 
 الخطة الكاملة للنقل على AWS بفولدر `docs/modernization/`.
+
+---
+
+# المرحلة 14: الـ API (للواجهة الجديدة React ولـ AWS Lambda)
+
+مشروع جديد `src/DeliveryTracker.Api`. بيستعمل نفس القواعد ونفس قاعدة البيانات ونفس المستخدمين. تطبيق Blazor ما تغيّر.
+
+```powershell
+cd src\DeliveryTracker.Api
+copy ..\DeliveryTracker.Web\appsettings.Development.json .
+dotnet run
+```
+
+بيشتغل على **https://localhost:7090**. للتجربة: https://localhost:7090/health لازم يقول `ok`.
+كل العناوين والقواعد بـ `docs/modernization/API.md`.
