@@ -39,6 +39,22 @@ Approved by the owner on 2026-12-28. These override the recommendations in the o
 | Effort | 59–78 dev-days (React) | **≈ 52–70 dev-days** (no data migration, no Cognito work) |
 | Monthly AWS cost | $1–4 (DSQL) | **≈ $0.50–3** at 100 orders/day |
 
-## Next phase
+## Progress
 
-P0 — tests on the current code (started 2026-12-28): `tests/DeliveryTracker.Tests`, `.github/workflows/ci.yml`.
+| Phase | Status | Notes |
+| --- | --- | --- |
+| P0 Safety net | **Done 2026-12-29** | 56 characterization tests + CI on GitHub (MySQL container) |
+| P1 Extract layers | **Done 2026-12-29** | See below. 61 tests green |
+| P2 JSON API | Next | |
+
+### P1 as built
+
+* One library, `DeliveryTracker.Core` (entities, `AppDbContext`, migrations, services, PDF parser, Excel workbook),
+  instead of three (Domain / Application / Infrastructure). At this size a further split adds projects but no safety;
+  the Lambda API will reference Core exactly as the Blazor app does.
+* `IClock` / `ZonedClock` (singleton) replaces the static `AppClock`.
+* `ICurrentUser` + server-side admin checks: settle, reopen, driver/area writes (includes new areas from the import),
+  settings, user management. First admin creation is still allowed when there are no users.
+* `Settlement.SettledBy` is taken from the signed-in user instead of a value passed by the page.
+* MudBlazor removed from the business code (`OrderStatusColors` lives in the UI).
+* Migrations now live in Core: `dotnet ef migrations add <Name> --project ../DeliveryTracker.Core` from `src/DeliveryTracker.Web`.
