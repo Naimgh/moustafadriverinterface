@@ -146,5 +146,45 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : IdentityDbCo
             e.Property(x => x.RequestHash).HasMaxLength(64).IsRequired();
             e.HasIndex(x => x.CreatedAt);
         });
+
+        if (Database.ProviderName == "Npgsql.EntityFrameworkCore.PostgreSQL")
+            ApplyPostgresRules(modelBuilder);
+    }
+
+    /// <summary>
+    /// PostgreSQL / Aurora DSQL only (MySQL is not affected). Aurora DSQL allows auto-numbered (identity) columns
+    /// only as bigint, so int ids are stored as bigint. The C# code keeps using int (up to 2 billion rows).
+    /// </summary>
+    private static void ApplyPostgresRules(ModelBuilder modelBuilder)
+    {
+        foreach (var entity in modelBuilder.Model.GetEntityTypes())
+        {
+            foreach (var property in entity.GetProperties())
+            {
+                if (property.ClrType == typeof(int) && property.IsPrimaryKey() && property.FindContainingPrimaryKey()!.Properties.Count == 1)
+                {
+                    property.SetValueConverter(new Microsoft.EntityFrameworkCore.Storage.ValueConversion.ValueConverter<int, long>(v => v, v => (int)v));
+                    property.SetColumnType("bigint");
+                }
+            }
+        }
+
+        // Columns that point at those ids must be bigint too (foreign keys need the same type)
+        foreach (var entity in modelBuilder.Model.GetEntityTypes())
+        {
+            foreach (var foreignKey in entity.GetForeignKeys())
+            {
+                for (var i = 0; i < foreignKey.Properties.Count; i++)
+                {
+                    var principal = foreignKey.PrincipalKey.Properties[i];
+                    var dependent = foreignKey.Properties[i];
+                    if (principal.GetColumnType() == "bigint" && dependent.ClrType == typeof(int))
+                    {
+                        dependent.SetValueConverter(new Microsoft.EntityFrameworkCore.Storage.ValueConversion.ValueConverter<int, long>(v => v, v => (int)v));
+                        dependent.SetColumnType("bigint");
+                    }
+                }
+            }
+        }
     }
 }
