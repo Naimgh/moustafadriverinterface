@@ -47,7 +47,8 @@ Approved by the owner on 2026-12-28. These override the recommendations in the o
 | P1 Extract layers | **Done 2026-12-29** | See below. 61 tests green |
 | P2 JSON API | **Done 2026-12-29** (part 1) | `DeliveryTracker.Api`, see `API.md`. 73 tests green |
 | P2 part 2 | **Done 2026-12-29** | D6: audit log, order versions, idempotency keys. 84 tests green |
-| P3 DSQL spike | **Next** | |
+| P3 DSQL spike | **Done 2026-12-29** | 70/70 Core tests on Aurora DSQL; 7 DSQL rules found and handled; perf, DPU and backup measured in P4/P7. See DATABASE_DESIGN.md §9 |
+| P4 AWS infrastructure (dev) | **Next** | CDK, Lambda, API Gateway, S3 + CloudFront, DSQL, CI/CD |
 
 ### P1 as built
 

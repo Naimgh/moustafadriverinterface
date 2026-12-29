@@ -162,3 +162,46 @@ RDS path: `mysqldump` → restore into RDS → same reconciliation → switch.
 | RTO (time to restore) | ≤ 4 h |
 | Restore test | Before go-live and then quarterly, into the dev environment |
 | Extra copy | Weekly logical export to a private, versioned S3 bucket with a 90-day lifecycle (cheap insurance against account-level mistakes) |
+
+---
+
+## 9. P3 spike results (2026-12-29)
+
+Runs: GitHub Actions → temporary Aurora DSQL cluster in eu-central-1 (created and deleted by every run, workflow
+`.github/workflows/dsql-spike.yml`). Engine reported: PostgreSQL 16.16-compatible. Cluster ready in ≈ 4 s.
+
+### What DSQL required, and the fix now in the code
+
+| # | DSQL rule found | Fix | Where |
+| --- | --- | --- | --- |
+| F1 | Identity (auto-numbered) columns must be **bigint** | `int` ids stored as `bigint` on PostgreSQL; C# keeps `int` | `AppDbContext.ApplyPostgresRules` |
+| F2 | Identity columns need an explicit **CACHE** (1, or ≥ 65536) | `CACHE 1` written into the DDL, so ids stay consecutive | `DsqlSql.Adapt` |
+| F3 | **CREATE INDEX** must be **ASYNC** (index built in the background) | Indexes created with `CREATE INDEX ASYNC` + `sys.wait_for_job`; 5–27 s each | test schema creator now; deploy step in P4 |
+| F4 | One DDL per transaction | Schema created statement by statement | same |
+| F5 | No `DISCARD ALL` (Npgsql's pool reset) | Connection string `No Reset On Close=true` | connection settings |
+| F6 | Only **REPEATABLE READ** transactions | Interceptor starts every EF transaction as REPEATABLE READ | `DsqlTransactionInterceptor` |
+| F7 | Text comparison is **case-sensitive** | Search lower-cases both sides (works on MySQL and DSQL) | `OrderService.SearchAsync` |
+
+Foreign keys (including ASP.NET Identity's), unique indexes, `date`, `numeric(10,2)`, `timestamptz` and the
+Identity tables all worked as they are.
+
+### Exit criteria (§5)
+
+| # | Criterion | Result |
+| --- | --- | --- |
+| 1 | EF Core + Npgsql connects with an IAM token | **Pass** (token from the GitHub OIDC role; Lambda uses the same mechanism) |
+| 2 | Full schema with FKs, unique indexes, identity, one DDL per transaction | **Pass** (37 statements, with F1–F4) |
+| 3 | All service characterization tests pass | **Pass: 70 / 70** (API tests run on MySQL until the API is switched in P4) |
+| 4 | AP1/AP4/AP5 p95 < 300 ms with 200,000 orders | **Not measured yet.** The GitHub runner is far from Frankfurt (each round trip ≈ 100 ms), so its timings would mislead. Measure from Lambda in Frankfurt in P4 (dev) |
+| 5 | DPU per month within the free tier / ≤ $5 | **Not measured yet**: measure in P4 dev with a simulated busy day |
+| 6 | Backup and restore rehearsed | **Not done yet**: required before production (P7) |
+
+**Decision (D2 confirmed): Aurora DSQL**, with criteria 4–6 as gates in P4/P7. RDS for MySQL stays the fallback if any
+of them fails.
+
+### Still to handle for production
+
+* **Optimistic concurrency (SQLSTATE 40001):** two people writing the same rows at the same moment → one gets a retryable
+  error. Add a retry for 40001 around service writes (P4), plus a test with parallel settlements.
+* **Migrations on DSQL:** generate the PostgreSQL schema script from EF, apply `DsqlSql.Adapt`, run one statement per
+  transaction, indexes ASYNC (P4 deploy step). MySQL migrations stay for local development until then.
