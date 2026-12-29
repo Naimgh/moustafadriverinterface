@@ -13,3 +13,9 @@ App_Data/
 
 # ملفات الـ publish
 publish/
+
+# اتصال قاعدة بيانات الاختبارات (كلمة سر محلية)
+testsettings.local.json
+
+# نتائج الاختبارات
+TestResults/

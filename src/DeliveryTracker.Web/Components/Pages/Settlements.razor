@@ -1,5 +1,6 @@
 @page "/settlements"
 @using System.Globalization
+@inject IClock Clock
 @inject SettlementService SettlementSvc
 @inject SettingsService SettingsSvc
 @inject IDialogService Dialogs
@@ -11,7 +12,7 @@
 @* بيطلع بس بالطباعة *@
 <div class="print-only print-header">
     <div class="print-company">@_settings.CompanyName</div>
-    <div>التسكير اليومي · @DayText · طُبع @AppClock.Now.ToString("yyyy-MM-dd HH:mm")</div>
+    <div>التسكير اليومي · @DayText · طُبع @Clock.Now.ToString("yyyy-MM-dd HH:mm")</div>
 </div>
 
 <div class="d-flex flex-wrap align-center gap-2 mb-3">
@@ -169,7 +170,7 @@ else
                     {
                         <div class="text-small balance-credit">زايد @_settings.Money(-s.Balance) (إلو)</div>
                     }
-                    <div class="text-small mud-text-secondary">@s.SettledBy · @AppClock.ToLocal(s.SettledAt).ToString("HH:mm")</div>
+                    <div class="text-small mud-text-secondary">@s.SettledBy · @Clock.ToLocal(s.SettledAt).ToString("HH:mm")</div>
                     @if (!string.IsNullOrEmpty(s.Notes))
                     {
                         <div class="text-small order-note">📝 @s.Notes</div>
@@ -228,13 +229,12 @@ else
 @code {
     [CascadingParameter] private Task<AuthenticationState>? AuthState { get; set; }
 
-    private DateTime? _date = OrderService.Today;
+    private DateTime? _date;
     private List<SettlementRow> _rows = [];
     private DaySummary _total = DaySummary.From([]);
     private GeneralSettings _settings = new();
     private bool _loading = true;
     private bool _isAdmin;
-    private string _userName = string.Empty;
 
     /// <summary>لسا مطلوب: المطلوب من غير المسكّرين + النواقص (أو الزوايد) من المسكّرين.</summary>
     private decimal Outstanding =>
@@ -242,11 +242,11 @@ else
 
     protected override async Task OnInitializedAsync()
     {
+        _date ??= Clock.Today;
         if (AuthState is not null)
         {
             var state = await AuthState;
             _isAdmin = state.User.IsInRole(AppRoles.Admin);
-            _userName = state.User.Identity?.Name ?? string.Empty;
         }
 
         try
@@ -262,7 +262,7 @@ else
 
     private async Task OnDateChanged(DateTime? date)
     {
-        _date = date ?? OrderService.Today;
+        _date = date ?? Clock.Today;
         await LoadAsync();
     }
 
@@ -271,7 +271,7 @@ else
         _loading = true;
         try
         {
-            _rows = await SettlementSvc.GetDayAsync(_date ?? OrderService.Today);
+            _rows = await SettlementSvc.GetDayAsync(_date ?? Clock.Today);
             _total = new DaySummary(
                 _rows.Sum(r => r.Summary.Total),
                 _rows.Sum(r => r.Summary.Assigned),
@@ -295,9 +295,8 @@ else
         var parameters = new DialogParameters<SettleDialog>
         {
             { x => x.Row, row },
-            { x => x.Day, (_date ?? OrderService.Today).Date },
+            { x => x.Day, (_date ?? Clock.Today).Date },
             { x => x.CurrencySymbol, _settings.CurrencySymbol },
-            { x => x.SettledBy, _userName },
         };
         var options = new DialogOptions { MaxWidth = MaxWidth.ExtraSmall, FullWidth = true, CloseButton = true };
 
@@ -318,7 +317,7 @@ else
             cancelText: "إلغاء");
         if (confirmed != true) return;
 
-        var error = await SettlementSvc.ReopenAsync(row.DriverId, (_date ?? OrderService.Today).Date);
+        var error = await SettlementSvc.ReopenAsync(row.DriverId, (_date ?? Clock.Today).Date);
         if (error is not null)
         {
             Snackbar.Add(error, Severity.Warning);
@@ -328,7 +327,7 @@ else
         await LoadAsync();
     }
 
-    private string DayText => (_date ?? OrderService.Today).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+    private string DayText => (_date ?? Clock.Today).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
 
     private string ExcelLink => $"export/settlement?date={DayText}";
 
@@ -337,7 +336,7 @@ else
 
     private string OrdersLink(SettlementRow row)
     {
-        var day = (_date ?? OrderService.Today).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+        var day = (_date ?? Clock.Today).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
         return $"orders?date={day}&driver={row.DriverId}";
     }
 }
