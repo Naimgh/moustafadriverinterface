@@ -152,8 +152,9 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : IdentityDbCo
     }
 
     /// <summary>
-    /// PostgreSQL / Aurora DSQL only (MySQL is not affected). Aurora DSQL allows auto-numbered (identity) columns
-    /// only as bigint, so int ids are stored as bigint. The C# code keeps using int (up to 2 billion rows).
+    /// PostgreSQL / Aurora DSQL only (MySQL is not affected). Aurora DSQL rules found by the P3 spike:
+    /// * auto-numbered (identity) columns must be bigint: int ids are stored as bigint, the C# code keeps int;
+    /// * identity columns need an explicit CACHE (1, or 65536 and more): CACHE 1 keeps order numbers consecutive.
     /// </summary>
     private static void ApplyPostgresRules(ModelBuilder modelBuilder)
     {
@@ -165,6 +166,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : IdentityDbCo
                 {
                     property.SetValueConverter(new Microsoft.EntityFrameworkCore.Storage.ValueConversion.ValueConverter<int, long>(v => v, v => (int)v));
                     property.SetColumnType("bigint");
+                    property.SetIdentityNumbersToCache(1);
                 }
             }
         }

@@ -18,6 +18,9 @@
     <!-- قاعدة البيانات: المزوّد الرسمي لـ MySQL مع EF Core 10 -->
     <PackageReference Include="MySql.EntityFrameworkCore" Version="10.0.*" />
 
+    <!-- Aurora DSQL (PostgreSQL-compatible), the AWS target database -->
+    <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" Version="10.0.*" />
+
     <!-- تسجيل الدخول والمستخدمين -->
     <PackageReference Include="Microsoft.AspNetCore.Identity.EntityFrameworkCore" Version="10.0.*" />
 
