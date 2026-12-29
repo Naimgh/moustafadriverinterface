@@ -50,7 +50,10 @@ public sealed class TestDatabase : IAsyncLifetime
         {
             if (Environment.GetEnvironmentVariable("DT_TEST_DEDICATED") != "1")
                 throw new InvalidOperationException("Refusing to run: PostgreSQL tests need an empty dedicated test database (set DT_TEST_DEDICATED=1).");
-            _options = new DbContextOptionsBuilder<AppDbContext>().UseNpgsql(connectionString).Options;
+            _options = new DbContextOptionsBuilder<AppDbContext>()
+                .UseNpgsql(connectionString)
+                .AddInterceptors(new DsqlTransactionInterceptor())
+                .Options;
             await CreatePostgresSchemaAsync();
             return;
         }
