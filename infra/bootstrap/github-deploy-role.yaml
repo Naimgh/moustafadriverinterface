@@ -8,6 +8,12 @@ Parameters:
     Type: String
     Default: Naimgh/moustafadriverinterface
     Description: owner/repository allowed to use the role
+  GitHubRepoWithIds:
+    Type: String
+    Default: Naimgh@15260870/moustafadriverinterface@1509202366
+    Description: >
+      The same repository as GitHub now names it in its tokens (owner@ownerId/repo@repoId).
+      The ids never change, so a renamed or re-created repository with the same name cannot use the role.
   CreateOidcProvider:
     Type: String
     Default: "true"
@@ -42,8 +48,10 @@ Resources:
               StringEquals:
                 token.actions.githubusercontent.com:aud: sts.amazonaws.com
               StringLike:
-                # Only runs from branches named spike/... in this repository
-                token.actions.githubusercontent.com:sub: !Sub repo:${GitHubRepo}:ref:refs/heads/spike/*
+                # Only runs from branches named spike/... in this repository (new and old GitHub formats)
+                token.actions.githubusercontent.com:sub:
+                  - !Sub repo:${GitHubRepoWithIds}:ref:refs/heads/spike/*
+                  - !Sub repo:${GitHubRepo}:ref:refs/heads/spike/*
       Policies:
         - PolicyName: DsqlSpikeOnly
           PolicyDocument:
