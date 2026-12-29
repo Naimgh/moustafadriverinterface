@@ -104,7 +104,8 @@ public class OrderService(IDbContextFactory<AppDbContext> dbFactory, SettingsSer
         if (c.DriverId > 0) query = query.Where(o => o.DriverId == c.DriverId);
         if (c.Status is OrderStatus status) query = query.Where(o => o.Status == status);
 
-        var text = c.Text?.Trim();
+        // Lower case on both sides: MySQL already ignores case, PostgreSQL / DSQL does not (P3 spike).
+        var text = c.Text?.Trim().ToLowerInvariant();
         if (!string.IsNullOrEmpty(text))
         {
             var digits = DriverService.NormalizePhone(text).TrimStart('+');
@@ -112,14 +113,14 @@ public class OrderService(IDbContextFactory<AppDbContext> dbFactory, SettingsSer
             {
                 query = query.Where(o =>
                     o.CustomerPhone.Contains(digits)
-                    || (o.CustomerName != null && o.CustomerName.Contains(text))
-                    || (o.Reference != null && o.Reference.Contains(text)));
+                    || (o.CustomerName != null && o.CustomerName.ToLower().Contains(text))
+                    || (o.Reference != null && o.Reference.ToLower().Contains(text)));
             }
             else
             {
                 query = query.Where(o =>
-                    (o.CustomerName != null && o.CustomerName.Contains(text))
-                    || (o.Reference != null && o.Reference.Contains(text)));
+                    (o.CustomerName != null && o.CustomerName.ToLower().Contains(text))
+                    || (o.Reference != null && o.Reference.ToLower().Contains(text)));
             }
         }
 
