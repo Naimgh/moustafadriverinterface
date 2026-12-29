@@ -116,7 +116,7 @@ public sealed class TestDatabase : IAsyncLifetime
     {
         var report = new StringBuilder();
         await using var db = new AppDbContext(_options!);
-        var script = db.Database.GenerateCreateScript();
+        var script = DsqlSql.Adapt(db.Database.GenerateCreateScript());
         var statements = Regex.Split(script, @";\s*\n")
             .Select(s => s.Trim())
             .Where(s => s.Length > 0 && !s.StartsWith("--", StringComparison.Ordinal))
