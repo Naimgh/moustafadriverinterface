@@ -26,7 +26,7 @@ env:
 jobs:
   spike:
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 75
     steps:
       - uses: actions/checkout@v5
 
@@ -80,6 +80,36 @@ jobs:
             --logger "trx;LogFileName=dsql.trx" --results-directory TestResults \
             2>&1 | tee test-output.txt   # API tests skip themselves: the API still uses MySQL
 
+      - name: Speed and cost test (200,000 synthetic orders + one busy day)
+        id: bench
+        continue-on-error: true
+        env:
+          HOST: ${{ steps.cluster.outputs.host }}
+          CLUSTER: ${{ steps.cluster.outputs.id }}
+        run: |
+          dotnet run --project tools/DeliveryTracker.Bench -c Release -- \
+            --endpoint "$HOST" --region "$AWS_REGION" --orders 200000 --report bench-report.md --window bench-window.txt
+          read START END < bench-window.txt
+          echo "Waiting 6 minutes for CloudWatch to publish the DSQL usage of the busy day..."
+          sleep 360
+          QUERY=$(jq -n --arg c "$CLUSTER" '[ "TotalDPU","ComputeDPU","ReadDPU","WriteDPU","OccConflicts" ] | to_entries | map({
+            Id: ("m" + (.key|tostring)), Label: .value,
+            MetricStat: { Metric: { Namespace: "AWS/AuroraDSQL", MetricName: .value, Dimensions: [ { Name: "ClusterId", Value: $c } ] },
+                          Period: 60, Stat: "Sum" } })')
+          # a minute either side: CloudWatch counts in whole minutes
+          FROM=$(date -u -d "$START - 1 minute" +%Y-%m-%dT%H:%M:00Z); TO=$(date -u -d "$END + 2 minutes" +%Y-%m-%dT%H:%M:00Z)
+          aws cloudwatch get-metric-data --metric-data-queries "$QUERY" --start-time "$FROM" --end-time "$TO" > dpu.json
+          {
+            echo
+            echo "| DSQL usage of the busy day | Sum |"
+            echo "| --- | --- |"
+            jq -r '.MetricDataResults[] | "| \(.Label) | \(([.Values[]] | add // 0) * 1000 | round / 1000) |"' dpu.json
+            TOTAL=$(jq -r '[.MetricDataResults[] | select(.Label=="TotalDPU") | .Values[]] | add // 0' dpu.json)
+            echo
+            echo "* One busy day ≈ $TOTAL DPU → 30 days ≈ $(echo "$TOTAL * 30" | bc -l | xargs printf '%.0f') DPU per month (free tier: 100,000 DPU per month)"
+          } >> bench-report.md
+          cat bench-report.md
+
       - name: Report
         if: always()
         env:
@@ -97,6 +127,9 @@ jobs:
             echo '```'
             grep -E "\[FAIL\]|Passed!|Failed!|Skipped!" test-output.txt | head -60 || true
             echo '```'
+            echo
+            cat bench-report.md 2>/dev/null || echo "(no speed report)"
+            echo
             echo "### Failure details"
             echo '```'
             grep -A6 -E "\[FAIL\]" test-output.txt | grep -vE "^\s*$" | head -150 || true
