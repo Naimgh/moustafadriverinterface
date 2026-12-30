@@ -102,7 +102,10 @@ public class SettlementService(IDbContextFactory<AppDbContext> dbFactory, ICurre
     /// تسكير درايفر بيوم: بيحفظ الأرقام وبيقفل طلبياته. للمدير بس. بيرجّع رسالة خطأ أو null.
     /// اسم اللي سكّر بيتسجّل من المستخدم الحالي.
     /// </summary>
-    public async Task<string?> SettleAsync(int driverId, DateTime day, decimal amountReceived, string? notes)
+    public Task<string?> SettleAsync(int driverId, DateTime day, decimal amountReceived, string? notes) =>
+        WriteConflicts.RetryAsync(() => SettleOnceAsync(driverId, day, amountReceived, notes));
+
+    private async Task<string?> SettleOnceAsync(int driverId, DateTime day, decimal amountReceived, string? notes)
     {
         if (!await currentUser.IsAdminAsync()) return AppRoles.AdminOnlyMessage;
         var settledBy = await currentUser.GetUserNameAsync() ?? "?";
@@ -153,7 +156,7 @@ public class SettlementService(IDbContextFactory<AppDbContext> dbFactory, ICurre
         {
             await db.SaveChangesAsync();
         }
-        catch (DbUpdateException)
+        catch (DbUpdateException ex) when (!WriteConflicts.IsConflict(ex)) // a conflict is retried, not reported
         {
             // حدا تاني سكّر بنفس اللحظة (الـ index الفريد منع التكرار)
             return "هالدرايفر انسكّر بهاليوم من شي حدا تاني هلّق.";
@@ -165,7 +168,9 @@ public class SettlementService(IDbContextFactory<AppDbContext> dbFactory, ICurre
     /// فتح تسكير (للمدير): بيمحي التسكير وبيفكّ قفل الطلبيات.
     /// بس آخر تسكير للدرايفر، حتى ما يخرب المدوّر بالأيام اللي بعده.
     /// </summary>
-    public async Task<string?> ReopenAsync(int driverId, DateTime day)
+    public Task<string?> ReopenAsync(int driverId, DateTime day) => WriteConflicts.RetryAsync(() => ReopenOnceAsync(driverId, day));
+
+    private async Task<string?> ReopenOnceAsync(int driverId, DateTime day)
     {
         if (!await currentUser.IsAdminAsync()) return AppRoles.AdminOnlyMessage;
         var date = day.Date;

@@ -9,8 +9,9 @@ namespace DeliveryTracker.Api;
 
 // ---------- auth ----------
 public record LoginInput(string? UserName, string? Password, bool RememberMe);
-public record SetupInput(string? FullName, string? UserName, string? Password);
-public record SetupStatusDto(bool NeedsSetup);
+public record SetupInput(string? FullName, string? UserName, string? Password, string? SetupKey = null);
+/// <summary><see cref="NeedsSetupKey"/>: the first admin needs the one-time key from the AWS console (SSM Parameter Store).</summary>
+public record SetupStatusDto(bool NeedsSetup, bool NeedsSetupKey = false, bool SetupDisabled = false);
 public record AntiforgeryDto(string Token);
 public record MeDto(string Id, string UserName, string FullName, bool IsAdmin, DateOnly Today, SettingsDto Settings);
 

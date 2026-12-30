@@ -18,6 +18,7 @@ builder.Services.AddAWSLambdaHosting(LambdaEventSource.HttpApi);
 
 // ---------- database: MySQL locally, Aurora DSQL on AWS (Database:Provider = Dsql) ----------
 ApiDatabase.Add(builder);
+SetupKeys.Add(builder);
 
 // Keys that protect the login cookie live in the database, so every Lambda instance can read the same cookie.
 builder.Services.AddDataProtection()

@@ -145,7 +145,9 @@ public class OrderService(IDbContextFactory<AppDbContext> dbFactory, SettingsSer
     /// بعد إضافة ناجحة، <c>input.Id</c> بيصير رقم الطلبية الجديدة.
     /// بالتعديل: إذا <c>input.Version</c> أكبر من 0 ومش نفس نسخة الطلبية هلّق، بيرجّع <see cref="ConflictMessage"/>.
     /// </summary>
-    public async Task<string?> SaveAsync(Order input)
+    public Task<string?> SaveAsync(Order input) => WriteConflicts.RetryAsync(() => SaveOnceAsync(input));
+
+    private async Task<string?> SaveOnceAsync(Order input)
     {
         var phone = DriverService.NormalizePhone(input.CustomerPhone);
         if (phone.Count(char.IsDigit) < 6) return "رقم هاتف الزبون لازم يكون 6 أرقام على الأقل.";
@@ -243,7 +245,10 @@ public class OrderService(IDbContextFactory<AppDbContext> dbFactory, SettingsSer
     /// بيرجّع رسالة خطأ (مثلاً اليوم مسكّر) أو null.
     /// إذا <paramref name="expectedVersion"/> موجود ومش نفس نسخة الطلبية هلّق، بيرجّع <see cref="ConflictMessage"/>.
     /// </summary>
-    public async Task<string?> SetStatusAsync(int id, OrderStatus status, int? expectedVersion = null)
+    public Task<string?> SetStatusAsync(int id, OrderStatus status, int? expectedVersion = null) =>
+        WriteConflicts.RetryAsync(() => SetStatusOnceAsync(id, status, expectedVersion));
+
+    private async Task<string?> SetStatusOnceAsync(int id, OrderStatus status, int? expectedVersion)
     {
         await using var db = await dbFactory.CreateDbContextAsync();
         var order = await db.Orders.FindAsync(id);
@@ -269,7 +274,9 @@ public class OrderService(IDbContextFactory<AppDbContext> dbFactory, SettingsSer
     }
 
     /// <summary>بيرجّع رسالة خطأ (مثلاً اليوم مسكّر) أو null.</summary>
-    public async Task<string?> DeleteAsync(int id)
+    public Task<string?> DeleteAsync(int id) => WriteConflicts.RetryAsync(() => DeleteOnceAsync(id));
+
+    private async Task<string?> DeleteOnceAsync(int id)
     {
         await using var db = await dbFactory.CreateDbContextAsync();
         var order = await db.Orders.FindAsync(id);

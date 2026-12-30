@@ -42,6 +42,7 @@ public class DeliveryTrackerStack : Stack
         });
         cluster.ApplyRemovalPolicy(isProd ? RemovalPolicy.RETAIN : RemovalPolicy.DESTROY);
         var dbEndpoint = $"{cluster.AttrIdentifier}.dsql.{Region}.on.aws";
+        var setupKeyParameter = $"/delivery-tracker/{props.EnvironmentName}/setup-key";
 
         // ---------- API (Lambda) ----------
         var logGroup = new LogGroup(this, "ApiLogs", new LogGroupProps
@@ -66,6 +67,7 @@ public class DeliveryTrackerStack : Stack
                 ["Database__Provider"] = "Dsql",
                 ["Database__DsqlEndpoint"] = dbEndpoint,
                 ["Database__DsqlUser"] = "app",
+                ["Setup__KeyParameter"] = setupKeyParameter,
             },
         });
 
@@ -74,6 +76,13 @@ public class DeliveryTrackerStack : Stack
         {
             Actions = ["dsql:DbConnect"],
             Resources = [cluster.AttrResourceArn],
+        }));
+
+        // One-time first-admin key (SSM Parameter Store, encrypted, free): the API creates it, reads it, deletes it after use
+        api.AddToRolePolicy(new PolicyStatement(new PolicyStatementProps
+        {
+            Actions = ["ssm:GetParameter", "ssm:PutParameter", "ssm:DeleteParameter"],
+            Resources = [$"arn:{Partition}:ssm:{Region}:{Account}:parameter{setupKeyParameter}"],
         }));
 
         var httpApi = new HttpApi(this, "HttpApi", new HttpApiProps
@@ -142,5 +151,6 @@ public class DeliveryTrackerStack : Stack
         _ = new CfnOutput(this, "ApiRoleArn", new CfnOutputProps { Value = api.Role!.RoleArn });
         _ = new CfnOutput(this, "ApiFunctionName", new CfnOutputProps { Value = api.FunctionName });
         _ = new CfnOutput(this, "ClusterIdentifier", new CfnOutputProps { Value = cluster.AttrIdentifier });
+        _ = new CfnOutput(this, "SetupKeyParameter", new CfnOutputProps { Value = setupKeyParameter });
     }
 }

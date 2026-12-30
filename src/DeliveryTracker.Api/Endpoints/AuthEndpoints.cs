@@ -1,3 +1,4 @@
+using DeliveryTracker.Api.Security;
 using DeliveryTracker.Core.Data.Entities;
 using DeliveryTracker.Core.Services;
 using Microsoft.AspNetCore.Antiforgery;
@@ -16,20 +17,33 @@ internal static class AuthEndpoints
 
         var auth = api.MapGroup("/auth");
 
-        auth.MapGet("/setup-status", async (UserService users) =>
-                TypedResults.Ok(new SetupStatusDto(!await users.AnyUsersAsync())))
+        // When nobody exists yet this also makes sure the one-time key exists, so the owner can read it in the console.
+        auth.MapGet("/setup-status", async (UserService users, ISetupKeyStore keys) =>
+            {
+                if (await users.AnyUsersAsync()) return TypedResults.Ok(new SetupStatusDto(false));
+                var key = await keys.GetOrCreateAsync();
+                return TypedResults.Ok(new SetupStatusDto(true, NeedsSetupKey: !string.IsNullOrEmpty(key), SetupDisabled: key is null));
+            })
             .AllowAnonymous();
 
         // First admin, only while there are no users at all.
-        auth.MapPost("/setup", async (SetupInput input, UserService users, UserManager<AppUser> userManager, SignInManager<AppUser> signIn) =>
+        auth.MapPost("/setup", async (
+                SetupInput input, UserService users, UserManager<AppUser> userManager, SignInManager<AppUser> signIn, ISetupKeyStore keys) =>
             {
                 if (await users.AnyUsersAsync())
                     return ApiResults.Problem(StatusCodes.Status409Conflict, "في مستخدمين من قبل. فوت من صفحة الدخول.");
+
+                var key = await keys.GetOrCreateAsync();
+                if (key is null)
+                    return ApiResults.Problem(StatusCodes.Status403Forbidden, "إنشاء المدير الأوّل مقفول على هالسيرفر.");
+                if (key.Length > 0 && !SetupKeys.Matches(key, input.SetupKey))
+                    return ApiResults.Problem(StatusCodes.Status403Forbidden, "مفتاح الإعداد غلط. بتلاقيه بـ AWS Systems Manager → Parameter Store.");
 
                 var userName = (input.UserName ?? string.Empty).Trim();
                 var error = await users.CreateAsync(input.FullName, userName, input.Password, AppRoles.Admin);
                 if (error is not null) return ApiResults.From(error);
 
+                await keys.ForgetAsync(); // the key is used up
                 var user = await userManager.FindByNameAsync(userName);
                 if (user is not null) await signIn.SignInAsync(user, isPersistent: true);
                 return Results.NoContent();
