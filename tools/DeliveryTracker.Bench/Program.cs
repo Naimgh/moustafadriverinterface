@@ -55,6 +55,10 @@ async Task ExecAsync(string sql)
     await c.ExecuteNonQueryAsync();
 }
 
+// Start from empty business tables (the test run before this one leaves a few rows behind)
+foreach (var table in new[] { "AuditLog", "IdempotencyRecords", "Orders", "Settlements", "ImportAliases", "Drivers", "Areas" })
+    await ExecAsync($"DELETE FROM \"{table}\"");
+
 var load = Stopwatch.StartNew();
 var areaRows = string.Join(",", Enumerable.Range(1, 30).Select(i => $"('Area {i:00}', true)"));
 await ExecAsync($"INSERT INTO \"Areas\" (\"Name\", \"IsActive\") VALUES {areaRows}");
