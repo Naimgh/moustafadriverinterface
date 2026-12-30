@@ -54,7 +54,7 @@ if (!mapped)
     Console.WriteLine($"Mapped {appRoleArn} to {appRole}");
 }
 
-await ExecAsync($"GRANT USAGE ON SCHEMA public TO {appRole}");
+// (No GRANT USAGE ON SCHEMA public: DSQL treats "public" as a system entity, and every role may already use it.)
 await ExecAsync($"GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO {appRole}");
 Console.WriteLine($"Granted table access to {appRole}");
 
