@@ -97,7 +97,8 @@ jobs:
             MetricStat: { Metric: { Namespace: "AWS/AuroraDSQL", MetricName: .value, Dimensions: [ { Name: "ClusterId", Value: $c } ] },
                           Period: 60, Stat: "Sum" } })')
           # a minute either side: CloudWatch counts in whole minutes
-          FROM=$(date -u -d "$START - 1 minute" +%Y-%m-%dT%H:%M:00Z); TO=$(date -u -d "$END + 2 minutes" +%Y-%m-%dT%H:%M:00Z)
+          FROM=$(date -u -d "@$(( $(date -u -d "$START" +%s) - 60 ))" +%Y-%m-%dT%H:%M:00Z)
+          TO=$(date -u -d "@$(( $(date -u -d "$END" +%s) + 120 ))" +%Y-%m-%dT%H:%M:00Z)
           aws cloudwatch get-metric-data --metric-data-queries "$QUERY" --start-time "$FROM" --end-time "$TO" > dpu.json
           {
             echo

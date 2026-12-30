@@ -50,7 +50,8 @@ public static partial class DsqlSchema
                     var asyncSql = IndexStatement().Replace(sql, m => m.Value + "ASYNC ", 1);
                     await using var command = new NpgsqlCommand(asyncSql, connection);
                     var jobId = await command.ExecuteScalarAsync();
-                    await using var wait = new NpgsqlCommand("CALL sys.wait_for_job(@job)", connection);
+                    // building an index can take minutes (P3: up to 30 s on an empty table)
+                    await using var wait = new NpgsqlCommand("CALL sys.wait_for_job(@job)", connection) { CommandTimeout = 600 };
                     wait.Parameters.AddWithValue("job", jobId?.ToString() ?? string.Empty);
                     await wait.ExecuteNonQueryAsync();
                     log($"ASYNC {watch.ElapsedMilliseconds,6} ms  {first}");

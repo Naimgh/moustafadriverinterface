@@ -90,6 +90,20 @@ foreach (var chunk in settlementRows.Chunk(batch))
     await ExecAsync("INSERT INTO \"Settlements\" (\"DriverId\",\"Day\",\"DeliveredCount\",\"ReturnedCount\",\"CollectedAmount\",\"Commission\",\"PreviousBalance\",\"AmountDue\",\"AmountReceived\",\"Balance\",\"Notes\",\"SettledAt\",\"SettledBy\") VALUES " + string.Join(",", chunk));
 Say($"## DSQL speed and cost test\n\n* Loaded {orderCount:N0} orders over {days:N0} days, {settlementRows.Count:N0} settlements, in {load.Elapsed.TotalSeconds:N0} s");
 
+// Fresh statistics, so the planner knows the tables are big and uses the indexes
+foreach (var table in new[] { "Orders", "Settlements", "Drivers", "Areas" })
+{
+    try
+    {
+        await using var analyze = new NpgsqlCommand($"ANALYZE \"{table}\"", admin) { CommandTimeout = 600 };
+        await analyze.ExecuteNonQueryAsync();
+    }
+    catch (PostgresException ex)
+    {
+        Say($"* ANALYZE {table} not possible: {ex.MessageText}");
+    }
+}
+
 // ---------- 3) the app's real queries, timed on the server ----------
 var capture = new CaptureCommands();
 var options = new DbContextOptionsBuilder<AppDbContext>()
@@ -120,13 +134,15 @@ foreach (var (name, run) in scenarios)
 {
     var totals = new List<double>();
     var statements = 0;
+    var planShown = false;
     for (var round = 0; round < 12; round++)
     {
         capture.Clear();
         await run();
         statements = capture.Commands.Count;
         double total = 0;
-        foreach (var command in capture.Commands) total += await ExplainAsync(command);
+        foreach (var command in capture.Commands) total += await ExplainAsync(command, showPlan: !planShown ? name : null);
+        planShown = true;
         if (round > 1) totals.Add(total); // first rounds warm the caches
     }
     totals.Sort();
@@ -171,15 +187,17 @@ async Task<List<int>> IdsAsync(string table)
     return ids;
 }
 
-async Task<double> ExplainAsync(CapturedCommand command)
+async Task<double> ExplainAsync(CapturedCommand command, string? showPlan = null)
 {
     await using var c = new NpgsqlCommand("EXPLAIN ANALYZE " + command.Sql, admin);
+    if (showPlan is not null) Console.WriteLine($"PLAN [{showPlan}]");
     foreach (var p in command.Parameters) c.Parameters.Add(p.Clone());
     double ms = 0;
     await using var r = await c.ExecuteReaderAsync();
     while (await r.ReadAsync())
     {
         var line = r.GetString(0);
+        if (showPlan is not null) Console.WriteLine("PLAN   " + line);
         var m = Regex.Match(line, @"(Planning|Execution) Time: ([\d.]+) ms");
         if (m.Success) ms += double.Parse(m.Groups[2].Value, CultureInfo.InvariantCulture);
     }
