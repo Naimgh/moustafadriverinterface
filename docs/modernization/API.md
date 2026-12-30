@@ -45,8 +45,8 @@ dotnet run
 | Method | Path | Who | Notes |
 | --- | --- | --- | --- |
 | GET | `/antiforgery` | anyone | `{ token }` for `X-XSRF-TOKEN` |
-| GET | `/auth/setup-status` | anyone | `{ needsSetup }`: true when there are no users |
-| POST | `/auth/setup` | anyone, once | `{ fullName, userName, password }`: first admin, signs in |
+| GET | `/auth/setup-status` | anyone | `{ needsSetup, needsSetupKey, setupDisabled }` |
+| POST | `/auth/setup` | anyone, once | `{ fullName, userName, password, setupKey }`: first admin, signs in. On AWS `setupKey` is the one-time key from SSM Parameter Store (see AWS_SETUP.md); not needed locally |
 | POST | `/auth/login` | anyone | `{ userName, password, rememberMe }` |
 | POST | `/auth/logout` | signed in | |
 | GET | `/me` | signed in | user, `isAdmin`, today, settings |

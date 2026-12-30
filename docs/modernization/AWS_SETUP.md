@@ -36,6 +36,16 @@ GitHub → Actions → **Deploy dev** then: publishes the API, deploys `Delivery
 API Gateway, S3, CloudFront), runs `tools/DeliveryTracker.DbSetup` (tables if empty, database role `app` for the Lambda,
 roles Admin/Staff) and checks the site. The address is in the run summary (`https://<id>.cloudfront.net`).
 
+## First admin (one-time key)
+
+A new environment has no users. To stop a stranger who finds the address from creating the first admin, the API asks
+for a **one-time setup key**:
+
+1. AWS console (Frankfurt) → **Systems Manager** → **Parameter Store** → `/delivery-tracker/dev/setup-key` →
+   **Show decrypted value**. (It is created the first time the site checks whether setup is needed.)
+2. Enter it on the setup screen (P5), together with the admin's name, user name and password.
+3. The key is deleted as soon as the admin exists. Never share it or paste it in chat.
+
 ## What runs and what it costs (pay per use)
 
 | Part | Idle cost |
