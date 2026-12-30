@@ -124,20 +124,32 @@ public class OrderService(IDbContextFactory<AppDbContext> dbFactory, SettingsSer
             }
         }
 
-        // الملخّص على كل المطابق: منجيب بس الأعمدة اللازمة
-        var totals = await query
-            .Select(o => new Order { Status = o.Status, Amount = o.Amount, Commission = o.Commission })
+        // One pass over the matches with only the columns we need: totals over ALL matches, and the ids of the newest page.
+        // Then the page itself by id. (P4: a "contains" search must read every order anyway; doing it once instead of
+        // twice, and fetching the page by id, keeps it fast on Aurora DSQL.)
+        var matches = await query
+            .Select(o => new { o.Id, o.OrderDate, o.Status, o.Amount, o.Commission })
             .ToListAsync();
 
-        var items = await query
-            .Include(o => o.Driver)
-            .Include(o => o.Area)
-            .OrderByDescending(o => o.OrderDate)
-            .ThenByDescending(o => o.Id)
+        var totals = matches.Select(m => new Order { Status = m.Status, Amount = m.Amount, Commission = m.Commission });
+        var pageIds = matches
+            .OrderByDescending(m => m.OrderDate)
+            .ThenByDescending(m => m.Id)
             .Take(limit)
-            .ToListAsync();
+            .Select(m => m.Id)
+            .ToList();
 
-        return new OrderSearchResult(items, totals.Count, DaySummary.From(totals));
+        List<Order> items = pageIds.Count == 0
+            ? []
+            : await db.Orders.AsNoTracking()
+                .Include(o => o.Driver)
+                .Include(o => o.Area)
+                .Where(o => pageIds.Contains(o.Id))
+                .OrderByDescending(o => o.OrderDate)
+                .ThenByDescending(o => o.Id)
+                .ToListAsync();
+
+        return new OrderSearchResult(items, matches.Count, DaySummary.From(totals));
     }
 
     /// <summary>

@@ -73,6 +73,14 @@ foreach (var role in AppRoles.All)
     Console.WriteLine($"Added role {role}");
 }
 
+// 4) Fresh planner statistics (P4: without them DSQL may read whole tables instead of using the indexes)
+foreach (var table in new[] { "Orders", "Settlements", "Drivers", "Areas", "AuditLog", "ImportAliases" })
+{
+    await using var analyze = new NpgsqlCommand($"ANALYZE \"{table}\"", connection) { CommandTimeout = 600 };
+    await analyze.ExecuteNonQueryAsync();
+}
+Console.WriteLine("Statistics refreshed (ANALYZE).");
+
 Console.WriteLine("Database setup done.");
 return 0;
 

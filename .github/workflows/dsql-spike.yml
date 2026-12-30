@@ -89,7 +89,7 @@ jobs:
         run: |
           dotnet run --project tools/DeliveryTracker.Bench -c Release -- \
             --endpoint "$HOST" --region "$AWS_REGION" --orders 200000 --report bench-report.md --window bench-window.txt
-          read START END < bench-window.txt
+          read -r START END < bench-window.txt || true   # the file has no final newline
           echo "Waiting 6 minutes for CloudWatch to publish the DSQL usage of the busy day..."
           sleep 360
           QUERY=$(jq -n --arg c "$CLUSTER" '[ "TotalDPU","ComputeDPU","ReadDPU","WriteDPU","OccConflicts" ] | to_entries | map({
