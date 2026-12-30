@@ -10,6 +10,9 @@ using Amazon.CDK.AWS.S3.Deployment;
 using Amazon.CDK.AWS.Apigatewayv2;
 using Amazon.CDK.AwsApigatewayv2Integrations;
 using Constructs;
+using Distribution = Amazon.CDK.AWS.CloudFront.Distribution;
+using Function = Amazon.CDK.AWS.Lambda.Function;
+using FunctionProps = Amazon.CDK.AWS.Lambda.FunctionProps;
 
 namespace DeliveryTracker.Infra;
 
