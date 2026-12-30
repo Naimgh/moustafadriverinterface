@@ -8,7 +8,7 @@ using Amazon.CDK.AWS.Logs;
 using Amazon.CDK.AWS.S3;
 using Amazon.CDK.AWS.S3.Deployment;
 using Amazon.CDK.AWS.Apigatewayv2;
-using Amazon.CDK.AWS.Apigatewayv2.Integrations;
+using Amazon.CDK.AwsApigatewayv2Integrations;
 using Constructs;
 
 namespace DeliveryTracker.Infra;
