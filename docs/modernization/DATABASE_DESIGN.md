@@ -192,8 +192,8 @@ Identity tables all worked as they are.
 | 1 | EF Core + Npgsql connects with an IAM token | **Pass** (token from the GitHub OIDC role; Lambda uses the same mechanism) |
 | 2 | Full schema with FKs, unique indexes, identity, one DDL per transaction | **Pass** (37 statements, with F1–F4) |
 | 3 | All service characterization tests pass | **Pass: 70 / 70** (API tests run on MySQL until the API is switched in P4) |
-| 4 | AP1/AP4/AP5 p95 < 300 ms with 200,000 orders | **Not measured yet.** The GitHub runner is far from Frankfurt (each round trip ≈ 100 ms), so its timings would mislead. Measure from Lambda in Frankfurt in P4 (dev) |
-| 5 | DPU per month within the free tier / ≤ $5 | **Not measured yet**: measure in P4 dev with a simulated busy day |
+| 4 | AP1/AP4/AP5 p95 < 300 ms with 200,000 orders | **Pass for daily work, search slower** (see §10): day list 5 ms, settlement page 126 ms, filtered search 10 ms; free-text search 0.6–0.7 s at 5 years of data (≈ 0.1–0.2 s in the first year) |
+| 5 | DPU per month within the free tier / ≤ $5 | **Pass**: a busy day ≈ 2,600 DPU → ≈ 79,000 DPU per month, under the 100,000 free DPU (see §10) |
 | 6 | Backup and restore rehearsed | **Not done yet**: required before production (P7) |
 
 **Decision (D2 confirmed): Aurora DSQL**, with criteria 4–6 as gates in P4/P7. RDS for MySQL stays the fallback if any
@@ -205,3 +205,47 @@ of them fails.
   error. Add a retry for 40001 around service writes (P4), plus a test with parallel settlements.
 * **Migrations on DSQL:** generate the PostgreSQL schema script from EF, apply `DsqlSql.Adapt`, run one statement per
   transaction, indexes ASYNC (P4 deploy step). MySQL migrations stay for local development until then.
+
+## 10. P4 speed and cost results (2026-12-30)
+
+Tool `tools/DeliveryTracker.Bench`, run by `.github/workflows/dsql-spike.yml` on a temporary cluster (deleted afterwards).
+Data: 200,000 synthetic orders over 2,000 days (≈ 5 years at 100 a day), 19,990 settlements, 10 drivers, 30 areas.
+Times are **database server time** from `EXPLAIN ANALYZE` of the app's real SQL (captured from EF Core), p50/p95 of 10 runs.
+Lambda → DSQL inside Frankfurt adds about 1–2 ms per statement.
+
+| Page / query | Statements | p50 | p95 |
+| --- | --- | --- | --- |
+| Orders of one day (AP1) | 1 | 4.9 ms | 5.0 ms |
+| Day summary (AP2) | 1 | 2.9 ms | 3.1 ms |
+| Search: driver + status + 30 days (AP4) | 2 | 10.1 ms | 10.3 ms |
+| Settlement page of one day (AP5) | 5 | 124.7 ms | 126.3 ms |
+| Search: part of a phone number, all 5 years (AP4) | 2 | 569.5 ms | 701.0 ms |
+| Search: part of a name, all 5 years (AP4) | 2 | 536.6 ms | 585.5 ms |
+
+What changed to get there:
+* **F9 – statistics.** Right after loading, DSQL read whole tables (≈ 200 ms for one day's orders). After `ANALYZE` the
+  planner uses the indexes (5 ms). The deploy now runs `ANALYZE` every time (`DbSetup`).
+* **F10 – search.** "Contains" text search must read every order (no index can help). It used to do that twice and then
+  pick a slow plan for the page (≈ 3 s). It now reads the matches once (few columns), computes the totals, and loads the
+  newest 200 by id (≈ 0.6 s at 5 years of data, ≈ 0.1–0.2 s in the first year).
+
+### Cost: one busy day
+
+100 new orders, 100 status changes, 150 day-list views, 30 searches over 5 years of data, 20 settlement views, 10 settlements
+(CloudWatch `AWS/AuroraDSQL`, sum over the day's minutes):
+
+| Metric | DPU |
+| --- | --- |
+| TotalDPU | 2,636 |
+| ReadDPU | 2,494 (almost all from the 30 full-history searches) |
+| ComputeDPU | 129 |
+| WriteDPU | 14 |
+| OccConflicts | 0 |
+
+30 such days ≈ **79,000 DPU per month**, under the **100,000 DPU free each month**: expected database cost **$0** (storage for
+several years stays under the free 1 GB). Even far above that, 1 million DPU cost about $8, so the database stays well within
+the $5 target. Searches are the main cost driver; most days will use less than this busy day.
+
+### Still open before production
+* Criterion 6: backup and restore rehearsal (P7).
+* Optional, if search ever feels slow: default the search to the last 12 months with an "all time" switch.
