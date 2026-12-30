@@ -1,7 +1,8 @@
 AWSTemplateFormatVersion: "2010-09-09"
 Description: >
   Delivery Tracker - lets GitHub Actions in ONE repository work in this AWS account without stored keys (OIDC).
-  Phase P3: only Aurora DSQL test clusters in eu-central-1. Later phases widen this on purpose, in reviewed changes.
+  P3: Aurora DSQL test clusters (branches spike/*). P4: deploy the dev environment with AWS CDK (branches deploy/*),
+  by assuming the CDK bootstrap roles (run `cdk bootstrap` once first, see docs/modernization/AWS_SETUP.md).
 
 Parameters:
   GitHubRepo:
@@ -48,10 +49,12 @@ Resources:
               StringEquals:
                 token.actions.githubusercontent.com:aud: sts.amazonaws.com
               StringLike:
-                # Only runs from branches named spike/... in this repository (new and old GitHub formats)
+                # Only runs from branches named spike/... or deploy/... in this repository (new and old GitHub formats)
                 token.actions.githubusercontent.com:sub:
                   - !Sub repo:${GitHubRepoWithIds}:ref:refs/heads/spike/*
                   - !Sub repo:${GitHubRepo}:ref:refs/heads/spike/*
+                  - !Sub repo:${GitHubRepoWithIds}:ref:refs/heads/deploy/*
+                  - !Sub repo:${GitHubRepo}:ref:refs/heads/deploy/*
       Policies:
         - PolicyName: DsqlSpikeOnly
           PolicyDocument:
@@ -79,6 +82,16 @@ Resources:
                 Condition:
                   StringEquals:
                     iam:AWSServiceName: dsql.amazonaws.com
+              - Sid: CdkDeployThroughBootstrapRoles
+                Effect: Allow
+                Action: sts:AssumeRole
+                Resource: !Sub arn:${AWS::Partition}:iam::${AWS::AccountId}:role/cdk-hnb659fds-*-${AWS::AccountId}-eu-central-1
+              - Sid: ReadDeliveryTrackerStacks
+                Effect: Allow
+                Action:
+                  - cloudformation:DescribeStacks
+                  - cloudformation:DescribeStackEvents
+                Resource: !Sub arn:${AWS::Partition}:cloudformation:eu-central-1:${AWS::AccountId}:stack/DeliveryTracker-*/*
               - Sid: ReadUsageMetrics
                 Effect: Allow
                 Action:

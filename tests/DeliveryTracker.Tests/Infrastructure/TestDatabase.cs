@@ -1,6 +1,4 @@
-using System.Diagnostics;
 using System.Text;
-using System.Text.RegularExpressions;
 using DeliveryTracker.Core.Data;
 using DeliveryTracker.Core.Data.Entities;
 using Microsoft.EntityFrameworkCore;
@@ -111,52 +109,20 @@ public sealed class TestDatabase : IAsyncLifetime
         await db.SaveChangesAsync();
     }
 
-    /// <summary>
-    /// Creates the schema statement by statement, each in its own transaction (Aurora DSQL allows one DDL per transaction).
-    /// If DSQL refuses a plain CREATE INDEX, it retries as CREATE INDEX ASYNC and waits for the job.
-    /// </summary>
+    /// <summary>Creates the schema with the same code the deploy step uses, and keeps a report.</summary>
     private async Task CreatePostgresSchemaAsync()
     {
         var report = new StringBuilder();
-        await using var db = new AppDbContext(_options!);
-        var script = DsqlSql.Adapt(db.Database.GenerateCreateScript());
-        var statements = Regex.Split(script, @";\s*\n")
-            .Select(s => s.Trim())
-            .Where(s => s.Length > 0 && !s.StartsWith("--", StringComparison.Ordinal))
-            .ToList();
-
         await using var connection = new NpgsqlConnection(ConnectionString);
         await connection.OpenAsync();
-        report.AppendLine($"Server: {connection.PostgreSqlVersion} · {statements.Count} statements");
-
-        foreach (var sql in statements)
+        try
         {
-            var first = sql.Split('\n')[0];
-            var watch = Stopwatch.StartNew();
-            try
-            {
-                await using var command = new NpgsqlCommand(sql, connection);
-                await command.ExecuteNonQueryAsync();
-                report.AppendLine($"OK    {watch.ElapsedMilliseconds,6} ms  {first}");
-            }
-            catch (PostgresException ex) when (Regex.IsMatch(sql, @"^CREATE (UNIQUE )?INDEX ") && ex.MessageText.Contains("ASYNC", StringComparison.OrdinalIgnoreCase))
-            {
-                var asyncSql = Regex.Replace(sql, @"^CREATE (UNIQUE )?INDEX ", m => m.Value + "ASYNC ");
-                await using var command = new NpgsqlCommand(asyncSql, connection);
-                var jobId = await command.ExecuteScalarAsync();
-                await using var wait = new NpgsqlCommand($"CALL sys.wait_for_job('{jobId}')", connection);
-                await wait.ExecuteNonQueryAsync();
-                report.AppendLine($"ASYNC {watch.ElapsedMilliseconds,6} ms  {first}   (plain CREATE INDEX refused: {ex.MessageText})");
-            }
-            catch (PostgresException ex)
-            {
-                report.AppendLine($"FAIL  {watch.ElapsedMilliseconds,6} ms  {first}\n      {ex.SqlState}: {ex.MessageText}");
-                await File.WriteAllTextAsync(ReportPath, report.ToString());
-                throw new InvalidOperationException($"Schema statement failed ({ex.SqlState}: {ex.MessageText}): {first}", ex);
-            }
+            await DsqlSchema.CreateAsync(connection, DsqlSchema.CreateScript(), line => report.AppendLine(line));
         }
-
-        await File.WriteAllTextAsync(ReportPath, report.ToString());
+        finally
+        {
+            await File.WriteAllTextAsync(ReportPath, report.ToString());
+        }
     }
 
     private static string ReportPath => Path.Combine(AppContext.BaseDirectory, "dsql-schema-report.txt");

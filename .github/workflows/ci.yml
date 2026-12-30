@@ -44,5 +44,8 @@ jobs:
       - name: Build
         run: dotnet build DeliveryTracker.slnx --no-restore --configuration Release
 
+      - name: Build AWS infrastructure code (CDK)
+        run: dotnet build infra/cdk/DeliveryTracker.Infra.csproj --configuration Release
+
       - name: Test
         run: dotnet test DeliveryTracker.slnx --no-build --configuration Release

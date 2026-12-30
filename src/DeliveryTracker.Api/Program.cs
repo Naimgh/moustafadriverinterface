@@ -8,19 +8,21 @@ using DeliveryTracker.Core.Data;
 using DeliveryTracker.Core.Data.Entities;
 using DeliveryTracker.Core.Services;
 using DeliveryTracker.Core.Services.Import;
+using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Identity;
-using Microsoft.EntityFrameworkCore;
 
 var builder = WebApplication.CreateBuilder(args);
 
 // On AWS Lambda (behind API Gateway HTTP API) this takes over; with `dotnet run` it does nothing.
 builder.Services.AddAWSLambdaHosting(LambdaEventSource.HttpApi);
 
-// ---------- database ----------
-var connectionString = builder.Configuration.GetConnectionString("Default");
-if (string.IsNullOrWhiteSpace(connectionString))
-    throw new InvalidOperationException("ConnectionStrings:Default is missing (appsettings.Development.json or an environment variable).");
-builder.Services.AddDbContextFactory<AppDbContext>(options => options.UseMySQL(connectionString));
+// ---------- database: MySQL locally, Aurora DSQL on AWS (Database:Provider = Dsql) ----------
+ApiDatabase.Add(builder);
+
+// Keys that protect the login cookie live in the database, so every Lambda instance can read the same cookie.
+builder.Services.AddDataProtection()
+    .SetApplicationName("DeliveryTracker")
+    .PersistKeysToDbContext<AppDbContext>();
 
 // ---------- sign-in: same ASP.NET Identity accounts and rules as the Blazor app ----------
 builder.Services.AddAuthentication(IdentityConstants.ApplicationScheme).AddIdentityCookies();
@@ -73,7 +75,7 @@ builder.Services.AddRateLimiter(options =>
 {
     options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
     options.AddPolicy(ApiSetup.LoginPolicy, http => RateLimitPartition.GetFixedWindowLimiter(
-        http.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+        ApiSetup.ClientAddress(http),
         _ => new FixedWindowRateLimiterOptions { PermitLimit = loginPerMinute, Window = TimeSpan.FromMinutes(1) }));
 });
 
@@ -143,6 +145,17 @@ namespace DeliveryTracker.Api
     {
         public const string AdminPolicy = "Admin";
         public const string LoginPolicy = "login";
+
+        /// <summary>
+        /// The visitor's address for the login limit. On AWS every request reaches the API from CloudFront,
+        /// which puts the visitor's address first in X-Forwarded-For.
+        /// </summary>
+        public static string ClientAddress(HttpContext http)
+        {
+            var forwarded = http.Request.Headers["X-Forwarded-For"].ToString();
+            var first = forwarded.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries).FirstOrDefault();
+            return first ?? http.Connection.RemoteIpAddress?.ToString() ?? "unknown";
+        }
     }
 }
 

@@ -17,6 +17,8 @@
   <ItemGroup>
     <PackageReference Include="Amazon.Lambda.AspNetCoreServer.Hosting" Version="1.*" />
     <PackageReference Include="Microsoft.AspNetCore.OpenApi" Version="10.0.*" />
+    <!-- IAM sign-in tokens for Aurora DSQL (no database password) -->
+    <PackageReference Include="AWSSDK.DSQL" Version="4.*" />
   </ItemGroup>
 
   <ItemGroup>

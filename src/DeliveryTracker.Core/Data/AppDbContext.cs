@@ -1,4 +1,5 @@
 using DeliveryTracker.Core.Data.Entities;
+using Microsoft.AspNetCore.DataProtection.EntityFrameworkCore;
 using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
 
@@ -7,7 +8,7 @@ namespace DeliveryTracker.Core.Data;
 /// <summary>
 /// قاعدة البيانات. بتورث من IdentityDbContext حتى جداول المستخدمين والصلاحيات (AspNet...) تكون بنفس القاعدة.
 /// </summary>
-public class AppDbContext(DbContextOptions<AppDbContext> options) : IdentityDbContext<AppUser>(options)
+public class AppDbContext(DbContextOptions<AppDbContext> options) : IdentityDbContext<AppUser>(options), IDataProtectionKeyContext
 {
     public DbSet<AppSetting> Settings => Set<AppSetting>();
     public DbSet<Driver> Drivers => Set<Driver>();
@@ -17,6 +18,9 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : IdentityDbCo
     public DbSet<ImportAlias> ImportAliases => Set<ImportAlias>();
     public DbSet<AuditEntry> AuditLog => Set<AuditEntry>();
     public DbSet<IdempotencyRecord> IdempotencyRecords => Set<IdempotencyRecord>();
+
+    /// <summary>Keys that protect the login cookie (API on AWS: shared by all Lambda instances).</summary>
+    public DbSet<DataProtectionKey> DataProtectionKeys => Set<DataProtectionKey>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {

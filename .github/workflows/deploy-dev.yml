@@ -1,0 +1,87 @@
+name: Deploy dev
+
+# Push a branch named deploy/dev to deploy that commit to the AWS dev environment (Frankfurt):
+#   build + publish the API → CDK deploy (DSQL, Lambda, API Gateway, S3, CloudFront) → database setup → smoke test.
+# AWS access: the OIDC role from infra/bootstrap/github-deploy-role.yaml (no stored keys).
+
+on:
+  push:
+    branches: ['deploy/dev']
+
+permissions:
+  id-token: write
+  contents: read
+
+concurrency:
+  group: deploy-dev
+  cancel-in-progress: false
+
+env:
+  AWS_REGION: eu-central-1
+  DOTNET_NOLOGO: true
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: 10.0.x
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+
+      - name: Publish the API for Lambda (linux-arm64)
+        run: |
+          dotnet publish src/DeliveryTracker.Api/DeliveryTracker.Api.csproj -c Release -r linux-arm64 --self-contained false \
+            -p:GenerateRuntimeConfigurationFiles=true -o publish/api
+          rm -f publish/api/appsettings.Development*.json
+
+      - name: Web files
+        run: |
+          mkdir -p web/dist
+          if [ -d web/app/dist ]; then cp -r web/app/dist/. web/dist/; else cp -r web/placeholder/. web/dist/; fi
+
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+          role-session-name: deploy-dev-${{ github.run_id }}
+
+      - name: CDK deploy
+        working-directory: infra/cdk
+        run: |
+          export CDK_DEFAULT_ACCOUNT=$(aws sts get-caller-identity --query Account --output text)
+          npx --yes aws-cdk@2 deploy DeliveryTracker-dev --require-approval never --outputs-file ../../cdk-outputs.json
+
+      - name: Read outputs
+        id: out
+        run: |
+          jq -r '."DeliveryTracker-dev" | to_entries[] | "\(.key)=\(.value)"' cdk-outputs.json >> "$GITHUB_OUTPUT"
+          jq -r '."DeliveryTracker-dev" | to_entries[] | "\(.key)=\(.value)"' cdk-outputs.json
+
+      - name: Database setup (tables, app role, roles)
+        run: |
+          dotnet run --project tools/DeliveryTracker.DbSetup -c Release -- \
+            --endpoint "${{ steps.out.outputs.DsqlEndpoint }}" --region "$AWS_REGION" \
+            --app-role-arn "${{ steps.out.outputs.ApiRoleArn }}"
+
+      - name: Smoke test
+        env:
+          SITE: ${{ steps.out.outputs.SiteUrl }}
+        run: |
+          for i in 1 2 3 4 5 6; do
+            if curl -fsS "$SITE/api/v1/auth/setup-status" -o status.json; then break; fi
+            echo "not ready yet ($i), waiting..."; sleep 20
+          done
+          echo "API: $(cat status.json)"
+          curl -fsS "$SITE/" -o /dev/null && echo "Web: OK"
+          {
+            echo "## Dev environment"
+            echo "* Site: $SITE"
+            echo "* API check: \`$(cat status.json)\`"
+          } >> "$GITHUB_STEP_SUMMARY"

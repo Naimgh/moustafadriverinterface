@@ -1,0 +1,6 @@
+{
+  "app": "dotnet run --project DeliveryTracker.Infra.csproj",
+  "context": {
+    "@aws-cdk/core:checkSecretUsage": true
+  }
+}

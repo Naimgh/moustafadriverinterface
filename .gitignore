@@ -19,3 +19,9 @@ testsettings.local.json
 
 # نتائج الاختبارات
 TestResults/
+
+# CDK
+infra/cdk/cdk.out/
+cdk-outputs.json
+publish/
+web/dist/
