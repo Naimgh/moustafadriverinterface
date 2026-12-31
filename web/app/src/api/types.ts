@@ -51,3 +51,62 @@ export interface Area {
   name: string;
   isActive: boolean;
 }
+
+export type OrderStatus = 'Assigned' | 'Delivered' | 'Returned';
+
+export interface Order {
+  id: number;
+  orderDate: string;
+  reference: string | null;
+  customerName: string | null;
+  customerPhone: string;
+  areaId: number;
+  areaName: string | null;
+  address: string | null;
+  amount: number;
+  driverId: number;
+  driverName: string | null;
+  status: OrderStatus;
+  commission: number;
+  notes: string | null;
+  createdAt: string;
+  deliveredAt: string | null;
+  version: number;
+}
+
+export interface OrderInput {
+  orderDate: string;
+  reference: string | null;
+  customerName: string | null;
+  customerPhone: string;
+  areaId: number;
+  address: string | null;
+  amount: number;
+  driverId: number;
+  notes: string | null;
+  status: OrderStatus;
+  version: number;
+}
+
+export interface DaySummary {
+  total: number;
+  assigned: number;
+  delivered: number;
+  returned: number;
+  deliveredAmount: number;
+  deliveredCommission: number;
+  net: number;
+}
+
+export interface SettlementRow {
+  driverId: number;
+  driverName: string;
+  driverPhone: string;
+  summary: DaySummary;
+  dayNet: number;
+  carried: number;
+  due: number;
+  isSettled: boolean;
+  hasOpenOrders: boolean;
+  canReopen: boolean;
+}
