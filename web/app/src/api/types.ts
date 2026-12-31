@@ -110,3 +110,9 @@ export interface SettlementRow {
   hasOpenOrders: boolean;
   canReopen: boolean;
 }
+
+export interface SearchResult {
+  items: Order[];
+  totalCount: number;
+  summary: DaySummary;
+}
