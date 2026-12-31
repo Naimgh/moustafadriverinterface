@@ -47,7 +47,7 @@ export function AppLayout({ me }: { me: Me }) {
 
   return (
     <Box sx={{ display: 'flex', minHeight: '100vh' }}>
-      <AppBar position="fixed" elevation={1} sx={{ zIndex: (t) => t.zIndex.drawer + 1 }}>
+      <AppBar position="fixed" elevation={1} className="no-print" sx={{ zIndex: (t) => t.zIndex.drawer + 1 }}>
         <Toolbar variant="dense">
           {!desktop && (
             <IconButton color="inherit" edge="start" aria-label="القائمة" onClick={() => setMenuOpen(true)} sx={{ mr: 1 }}>
@@ -70,7 +70,7 @@ export function AppLayout({ me }: { me: Me }) {
 
       {desktop ? (
         <Drawer
-          variant="permanent" anchor="left"
+          className="no-print" variant="permanent" anchor="left"
           sx={{ width: drawerWidth, flexShrink: 0, '& .MuiDrawer-paper': { width: drawerWidth, boxSizing: 'border-box' } }}
         >
           <Toolbar variant="dense" />
@@ -84,12 +84,12 @@ export function AppLayout({ me }: { me: Me }) {
       )}
 
       <Box component="main" sx={{ flexGrow: 1, p: { xs: 1.5, md: 3 }, pb: { xs: 10, md: 3 }, minWidth: 0 }}>
-        <Toolbar variant="dense" />
+        <Toolbar variant="dense" className="no-print" />
         <Outlet />
       </Box>
 
       {!desktop && (
-        <Paper elevation={3} sx={{ position: 'fixed', bottom: 0, left: 0, right: 0, zIndex: (t) => t.zIndex.appBar }}>
+        <Paper elevation={3} className="no-print" sx={{ position: 'fixed', bottom: 0, left: 0, right: 0, zIndex: (t) => t.zIndex.appBar }}>
           <BottomNavigation showLabels value={current?.path ?? false} onChange={(_, path: string) => go(path)}>
             {bottomItems.map((item) => {
               const Icon = item.icon;

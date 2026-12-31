@@ -10,6 +10,7 @@ import { DriversPage } from './pages/DriversPage';
 import { ImportPage } from './pages/ImportPage';
 import { OrdersPage } from './pages/OrdersPage';
 import { SearchPage } from './pages/SearchPage';
+import { SettlementsPage } from './pages/SettlementsPage';
 import { LoginPage } from './pages/LoginPage';
 import { SettingsPage } from './pages/SettingsPage';
 import { SetupPage } from './pages/SetupPage';
@@ -27,6 +28,8 @@ function screenFor(path: string, title: string, me: Me): ReactNode {
       return <SearchPage me={me} />;
     case '/import':
       return <ImportPage me={me} />;
+    case '/settlements':
+      return <SettlementsPage me={me} />;
     default:
       return <ComingSoon title={title} />;
   }

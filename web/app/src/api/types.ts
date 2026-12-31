@@ -98,6 +98,21 @@ export interface DaySummary {
   net: number;
 }
 
+export interface Settlement {
+  deliveredCount: number;
+  returnedCount: number;
+  collectedAmount: number;
+  commission: number;
+  previousBalance: number;
+  amountDue: number;
+  amountReceived: number;
+  /** due − received: positive = the driver still owes it, negative = the company owes the driver. */
+  balance: number;
+  notes: string | null;
+  settledAt: string;
+  settledBy: string;
+}
+
 export interface SettlementRow {
   driverId: number;
   driverName: string;
@@ -109,6 +124,7 @@ export interface SettlementRow {
   isSettled: boolean;
   hasOpenOrders: boolean;
   canReopen: boolean;
+  settled: Settlement | null;
 }
 
 export interface SearchResult {
