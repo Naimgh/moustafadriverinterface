@@ -8,6 +8,8 @@ import { createRoot } from 'react-dom/client';
 import { BrowserRouter } from 'react-router';
 import { App } from './App';
 import { AuthProvider } from './auth/AuthContext';
+import { ConfirmProvider } from './components/ConfirmDialog';
+import { NotifyProvider } from './components/Notify';
 import { rtlCache, theme } from './theme';
 
 createRoot(document.getElementById('root')!).render(
@@ -16,9 +18,13 @@ createRoot(document.getElementById('root')!).render(
       <ThemeProvider theme={theme}>
         <CssBaseline />
         <BrowserRouter>
-          <AuthProvider>
-            <App />
-          </AuthProvider>
+          <NotifyProvider>
+            <ConfirmProvider>
+              <AuthProvider>
+                <App />
+              </AuthProvider>
+            </ConfirmProvider>
+          </NotifyProvider>
         </BrowserRouter>
       </ThemeProvider>
     </CacheProvider>

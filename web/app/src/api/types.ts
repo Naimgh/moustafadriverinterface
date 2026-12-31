@@ -28,3 +28,26 @@ export interface Problem {
   status?: number;
   detail?: string;
 }
+
+export interface Driver {
+  id: number;
+  name: string;
+  phone: string;
+  notes: string | null;
+  commissionPerOrder: number | null;
+  isActive: boolean;
+}
+
+export interface DriverInput {
+  name: string;
+  phone: string;
+  notes: string | null;
+  commissionPerOrder: number | null;
+  isActive: boolean;
+}
+
+export interface Area {
+  id: number;
+  name: string;
+  isActive: boolean;
+}

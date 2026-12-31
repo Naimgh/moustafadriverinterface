@@ -3,9 +3,25 @@ import { Navigate, Route, Routes } from 'react-router';
 import { useAuth } from './auth/AuthContext';
 import { AppLayout } from './layout/AppLayout';
 import { navItems } from './layout/navItems';
+import type { ReactNode } from 'react';
+import type { Me } from './api/types';
 import { ComingSoon } from './pages/ComingSoon';
+import { DriversPage } from './pages/DriversPage';
 import { LoginPage } from './pages/LoginPage';
+import { SettingsPage } from './pages/SettingsPage';
 import { SetupPage } from './pages/SetupPage';
+
+/** Screens already moved to the new app; the rest show "being built". */
+function screenFor(path: string, title: string, me: Me): ReactNode {
+  switch (path) {
+    case '/settings':
+      return <SettingsPage />;
+    case '/drivers':
+      return <DriversPage me={me} />;
+    default:
+      return <ComingSoon title={title} />;
+  }
+}
 
 export function App() {
   const { state, reload } = useAuth();
@@ -40,7 +56,7 @@ export function App() {
           <Route
             key={item.path}
             path={item.path}
-            element={item.adminOnly && !me.isAdmin ? <Navigate to="/" replace /> : <ComingSoon title={item.title} />}
+            element={item.adminOnly && !me.isAdmin ? <Navigate to="/" replace /> : screenFor(item.path, item.title, me)}
           />
         ))}
         <Route path="*" element={<Navigate to="/" replace />} />
