@@ -165,3 +165,13 @@ export interface ImportOutcome {
   issueNum: string;
   error: string | null;
 }
+
+export type Role = 'Admin' | 'Staff';
+
+export interface UserRow {
+  id: string;
+  userName: string;
+  fullName: string;
+  role: Role;
+  isDisabled: boolean;
+}

@@ -7,6 +7,7 @@ import type { ReactNode } from 'react';
 import type { Me } from './api/types';
 import { ComingSoon } from './pages/ComingSoon';
 import { DriversPage } from './pages/DriversPage';
+import { HomePage } from './pages/HomePage';
 import { ImportPage } from './pages/ImportPage';
 import { OrdersPage } from './pages/OrdersPage';
 import { SearchPage } from './pages/SearchPage';
@@ -14,10 +15,13 @@ import { SettlementsPage } from './pages/SettlementsPage';
 import { LoginPage } from './pages/LoginPage';
 import { SettingsPage } from './pages/SettingsPage';
 import { SetupPage } from './pages/SetupPage';
+import { UsersPage } from './pages/UsersPage';
 
 /** Screens already moved to the new app; the rest show "being built". */
 function screenFor(path: string, title: string, me: Me): ReactNode {
   switch (path) {
+    case '/':
+      return <HomePage me={me} />;
     case '/settings':
       return <SettingsPage />;
     case '/drivers':
@@ -30,6 +34,8 @@ function screenFor(path: string, title: string, me: Me): ReactNode {
       return <ImportPage me={me} />;
     case '/settlements':
       return <SettlementsPage me={me} />;
+    case '/users':
+      return <UsersPage me={me} />;
     default:
       return <ComingSoon title={title} />;
   }
