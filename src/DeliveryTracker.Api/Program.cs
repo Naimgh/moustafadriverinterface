@@ -14,7 +14,11 @@ using Microsoft.AspNetCore.Identity;
 var builder = WebApplication.CreateBuilder(args);
 
 // On AWS Lambda (behind API Gateway HTTP API) this takes over; with `dotnet run` it does nothing.
-builder.Services.AddAWSLambdaHosting(LambdaEventSource.HttpApi);
+// Excel files must go back through API Gateway as base64, or the download comes out broken.
+builder.Services.AddAWSLambdaHosting(LambdaEventSource.HttpApi, options =>
+    options.RegisterResponseContentEncodingForContentType(
+        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        Amazon.Lambda.AspNetCoreServer.ResponseContentEncoding.Base64));
 
 // ---------- database: MySQL locally, Aurora DSQL on AWS (Database:Provider = Dsql) ----------
 ApiDatabase.Add(builder);
