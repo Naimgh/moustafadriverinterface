@@ -41,6 +41,12 @@ jobs:
             -p:GenerateRuntimeConfigurationFiles=true -o publish/api
           rm -f publish/api/appsettings.Development*.json
 
+      - name: Build the React app
+        working-directory: web/app
+        run: |
+          npm install --no-audit --no-fund
+          npm run build
+
       - name: Web files
         run: |
           mkdir -p web/dist

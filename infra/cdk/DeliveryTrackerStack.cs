@@ -111,6 +111,16 @@ public class DeliveryTrackerStack : Stack
 
         var apiHost = Fn.Select(2, Fn.Split("/", httpApi.ApiEndpoint)); // https://<id>.execute-api... → <id>.execute-api...
 
+        // The React app has its own routes (/orders, /settings, ...): any path without a file extension gets index.html.
+        // Only for the web pages; /api/* is untouched.
+        var spaRoutes = new Amazon.CDK.AWS.CloudFront.Function(this, "SpaRoutes", new Amazon.CDK.AWS.CloudFront.FunctionProps
+        {
+            Runtime = FunctionRuntime.JS_2_0,
+            Comment = "Delivery Tracker: app routes to index.html",
+            Code = FunctionCode.FromInline(
+                "function handler(event) { var r = event.request; if (r.uri.indexOf('.') === -1) { r.uri = '/index.html'; } return r; }"),
+        });
+
         var cdn = new Distribution(this, "Cdn", new DistributionProps
         {
             Comment = $"Delivery Tracker ({props.EnvironmentName})",
@@ -122,6 +132,10 @@ public class DeliveryTrackerStack : Stack
                 Origin = S3BucketOrigin.WithOriginAccessControl(site),
                 ViewerProtocolPolicy = ViewerProtocolPolicy.REDIRECT_TO_HTTPS,
                 ResponseHeadersPolicy = ResponseHeadersPolicy.SECURITY_HEADERS,
+                FunctionAssociations =
+                [
+                    new FunctionAssociation { Function = spaRoutes, EventType = FunctionEventType.VIEWER_REQUEST },
+                ],
             },
             AdditionalBehaviors = new Dictionary<string, IBehaviorOptions>
             {
