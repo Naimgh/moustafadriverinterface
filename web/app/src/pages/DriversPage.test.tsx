@@ -44,8 +44,8 @@ describe('DriversPage', () => {
     renderPage();
 
     await waitFor(() => expect(screen.getAllByText('Mostafa').length).toBeGreaterThan(0));
-    expect(screen.getAllByText('1.5 $').length).toBeGreaterThan(0);
-    expect(screen.getAllByText('2.25 $').length).toBeGreaterThan(0);
+    expect(screen.getAllByText(/1\.5 \$/).length).toBeGreaterThan(0);
+    expect(screen.getAllByText(/2\.25 \$/).length).toBeGreaterThan(0);
     expect(screen.queryByText('Old')).toBeNull(); // stopped drivers are hidden by default
   });
 

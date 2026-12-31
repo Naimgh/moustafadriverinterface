@@ -141,7 +141,7 @@ export function DriversPage({ me }: { me: Me }) {
                   {status(d)}
                 </Stack>
                 <Typography color="text.secondary"><span dir="ltr">{d.phone}</span></Typography>
-                <Typography variant="body2" sx={{ mt: 0.5 }}>العمولة: {fee(d)}</Typography>
+                <Typography variant="body2" component="div" sx={{ mt: 0.5 }}>العمولة: {fee(d)}</Typography>
                 {d.notes && <Typography variant="body2" color="text.secondary">{d.notes}</Typography>}
               </CardContent>
               <CardActions sx={{ justifyContent: 'flex-end' }}>{actions(d)}</CardActions>
