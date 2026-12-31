@@ -49,7 +49,7 @@ Approved by the owner on 2026-12-28. These override the recommendations in the o
 | P2 part 2 | **Done 2026-12-29** | D6: audit log, order versions, idempotency keys. 84 tests green |
 | P3 DSQL spike | **Done 2026-12-29** | 70/70 Core tests on Aurora DSQL; 7 DSQL rules found and handled; perf, DPU and backup measured in P4/P7. See DATABASE_DESIGN.md §9 |
 | P4 AWS infrastructure (dev) | **Done 2026-12-30** | `DeliveryTracker-dev` in eu-central-1 (AWS_SETUP.md); first-admin setup key (SSM); retry on DSQL write conflicts; speed and cost measured: daily pages 3–125 ms, full-history search ≈ 0.6 s, ≈ 79k DPU/month (free tier) — DATABASE_DESIGN.md §10 |
-| P5 React app | **In progress** | Step 1 deployed 2026-12-31: login, first-admin setup (one-time key), layout, Arabic RTL, phone bottom bar (`web/app`). Step 2 deployed: settings, areas, drivers. Step 3 deployed: orders |
+| P5 React app | **In progress** | Step 1 deployed 2026-12-31: login, first-admin setup (one-time key), layout, Arabic RTL, phone bottom bar (`web/app`). Step 2 deployed: settings, areas, drivers. Step 3 deployed: orders. Step 4 deployed: search |
 
 ### P1 as built
 
