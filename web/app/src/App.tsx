@@ -7,6 +7,7 @@ import type { ReactNode } from 'react';
 import type { Me } from './api/types';
 import { ComingSoon } from './pages/ComingSoon';
 import { DriversPage } from './pages/DriversPage';
+import { ImportPage } from './pages/ImportPage';
 import { OrdersPage } from './pages/OrdersPage';
 import { SearchPage } from './pages/SearchPage';
 import { LoginPage } from './pages/LoginPage';
@@ -24,6 +25,8 @@ function screenFor(path: string, title: string, me: Me): ReactNode {
       return <OrdersPage me={me} />;
     case '/search':
       return <SearchPage me={me} />;
+    case '/import':
+      return <ImportPage me={me} />;
     default:
       return <ComingSoon title={title} />;
   }

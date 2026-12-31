@@ -116,3 +116,36 @@ export interface SearchResult {
   totalCount: number;
   summary: DaySummary;
 }
+
+export interface TaskListRow {
+  no: number;
+  issueNum: string;
+  client: string;
+  customer: string;
+  phone: string;
+  address: string;
+  amount: number;
+  driver: string;
+}
+
+export interface ParsedFile {
+  fileName: string;
+  date: string | null;
+  rows: TaskListRow[];
+  footerCount: number | null;
+  footerTotal: number | null;
+  rowsTotal: number;
+  warnings: string[];
+}
+
+export interface ParseResult {
+  files: ParsedFile[];
+  areaMatches: Record<string, number | null>;
+  driverMatches: Record<string, number | null>;
+  existingReferences: string[];
+}
+
+export interface ImportOutcome {
+  issueNum: string;
+  error: string | null;
+}

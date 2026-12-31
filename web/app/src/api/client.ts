@@ -89,6 +89,31 @@ export async function api<T>(method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'
   return (type.includes('json') ? await response.json() : undefined) as T;
 }
 
+/** Sends files (multipart/form-data) to a POST endpoint, with the anti-forgery token. */
+export async function upload<T>(path: string, form: FormData): Promise<T> {
+  if (xsrfToken === null) await refreshXsrf();
+  const post = () =>
+    fetch(`/api/v1${path}`, {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: { Accept: 'application/json', ...(xsrfToken ? { [XSRF_HEADER]: xsrfToken } : {}) },
+      body: form,
+    }).catch(() => {
+      throw new ApiError(0, 'ما في اتصال بالسيرفر. تأكّد من الإنترنت وجرّب مرّة تانية.');
+    });
+
+  let response = await post();
+  if (response.status === 400 && (await readProblem(response))?.title === 'Antiforgery') {
+    await refreshXsrf();
+    response = await post();
+  }
+  if (!response.ok) {
+    const problem = await readProblem(response);
+    throw new ApiError(response.status, problem?.detail || fallbackMessage(response.status));
+  }
+  return (await response.json()) as T;
+}
+
 /** Only for tests. */
 export function resetForTests(): void {
   xsrfToken = null;
