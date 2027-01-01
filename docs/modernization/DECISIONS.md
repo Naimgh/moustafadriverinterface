@@ -50,6 +50,7 @@ Approved by the owner on 2026-12-28. These override the recommendations in the o
 | P3 DSQL spike | **Done 2026-12-29** | 70/70 Core tests on Aurora DSQL; 7 DSQL rules found and handled; perf, DPU and backup measured in P4/P7. See DATABASE_DESIGN.md §9 |
 | P4 AWS infrastructure (dev) | **Done 2026-12-30** | `DeliveryTracker-dev` in eu-central-1 (AWS_SETUP.md); first-admin setup key (SSM); retry on DSQL write conflicts; speed and cost measured: daily pages 3–125 ms, full-history search ≈ 0.6 s, ≈ 79k DPU/month (free tier) — DATABASE_DESIGN.md §10 |
 | P5 React app | **In progress** | Step 1 deployed 2026-12-31: login, first-admin setup (one-time key), layout, Arabic RTL, phone bottom bar (`web/app`). Step 2 deployed: settings, areas, drivers. Step 3 deployed: orders. Step 4 deployed: search. Step 5 deployed: PDF import. Steps 6–8 deployed 2026-12-31: settlement (close/reopen, print, Excel; Lambda sends .xlsx as base64), users (admin), home dashboard. All screens of the old app now exist in React; next is the user's full test, then P6 |
+| P6 Data migration | **Postponed (2027-01-01, your decision: no real data yet)** | Tool ready: `tools/DeliveryTracker.DataMove` (copy MySQL ⇄ DSQL, full row check, made-up rehearsal data), 3 tests pass in CI. Rehearsal workflow `migration-rehearsal.yml` (branch `spike/rehearsal-*`) not yet run to the end. Run both rehearsals before moving real data. |
 
 ### P1 as built
 
