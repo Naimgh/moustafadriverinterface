@@ -30,6 +30,7 @@
   <ItemGroup>
     <ProjectReference Include="..\..\src\DeliveryTracker.Core\DeliveryTracker.Core.csproj" />
     <ProjectReference Include="..\..\src\DeliveryTracker.Api\DeliveryTracker.Api.csproj" />
+    <ProjectReference Include="..\..\tools\DeliveryTracker.DataMove\DeliveryTracker.DataMove.csproj" />
   </ItemGroup>
 
   <ItemGroup>
