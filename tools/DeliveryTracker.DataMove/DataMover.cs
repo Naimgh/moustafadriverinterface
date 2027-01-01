@@ -10,6 +10,9 @@ using Microsoft.AspNetCore.DataProtection.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata;
 
+// EF1002: the SQL below holds only table and column names from the app's own model and numbers, never user input.
+#pragma warning disable EF1002
+
 namespace DeliveryTracker.DataMove;
 
 /// <summary>Thrown when the target already holds business data and --replace was not given.</summary>

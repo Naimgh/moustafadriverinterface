@@ -9,7 +9,7 @@ name: DSQL spike
 
 on:
   push:
-    branches: ['spike/**']
+    branches: ['spike/**', '!spike/rehearsal*']   # spike/rehearsal-* runs migration-rehearsal.yml instead
 
 permissions:
   id-token: write   # to get a short-lived AWS token through OIDC

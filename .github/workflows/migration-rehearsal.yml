@@ -1,0 +1,138 @@
+name: Migration rehearsal
+
+# Phase P6. Push a branch named spike/rehearsal-<anything>. This workflow rehearses the move of the data twice,
+# with made-up data only (no real customer data ever leaves your computer for this):
+#   1. fills a MySQL database (in the runner) with 120 made-up days, like the old app's database;
+#   2. rehearsal 1: MySQL → a temporary Aurora DSQL cluster, check every row; then back DSQL → a second MySQL (the way
+#      back if ever needed), check again; a copy over a target that has data must be refused;
+#   3. adds 30 more days (new work), rehearsal 2 with --replace, same checks;
+#   4. ALWAYS deletes the temporary cluster at the end.
+# Gate G6 passes when both rehearsals are 100 % identical.
+
+on:
+  push:
+    branches: ['spike/rehearsal*']
+
+permissions:
+  id-token: write   # short-lived AWS token through OIDC (role in infra/bootstrap/github-deploy-role.yaml)
+  contents: read
+
+concurrency:
+  group: migration-rehearsal
+  cancel-in-progress: false
+
+env:
+  AWS_REGION: eu-central-1
+  DOTNET_NOLOGO: true
+  # a throw-away MySQL inside the runner (no real data)
+  SRC: server=127.0.0.1;port=3306;database=dt_rehearsal_source;user=root;password=ci_only_password
+  BACK: server=127.0.0.1;port=3306;database=dt_rehearsal_back;user=root;password=ci_only_password
+
+jobs:
+  rehearsal:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+
+    services:
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_ROOT_PASSWORD: ci_only_password
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 -pci_only_password"
+          --health-interval=5s --health-timeout=5s --health-retries=20
+
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Build the data mover
+        run: dotnet build tools/DeliveryTracker.DataMove --configuration Release
+
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+          role-session-name: rehearsal-${{ github.run_id }}
+
+      - name: Create temporary DSQL cluster
+        id: cluster
+        run: |
+          ID=$(aws dsql create-cluster --no-deletion-protection-enabled \
+                 --tags Project=DeliveryTracker,Purpose=rehearsal,Run=${{ github.run_id }} \
+                 --query identifier --output text)
+          echo "id=$ID" >> "$GITHUB_OUTPUT"
+          aws dsql wait cluster-active --identifier "$ID"
+          echo "host=$ID.dsql.${AWS_REGION}.on.aws" >> "$GITHUB_OUTPUT"
+
+      - name: Made-up source data (120 days)
+        run: dotnet run --project tools/DeliveryTracker.DataMove -c Release --no-build -- seed --to mysql:env:SRC --days 120 --seed 1
+
+      - name: Rehearsal 1 · MySQL → DSQL
+        id: r1
+        env: { HOST: "${{ steps.cluster.outputs.host }}" }
+        run: |
+          START=$(date +%s)
+          dotnet run --project tools/DeliveryTracker.DataMove -c Release --no-build -- copy --from mysql:env:SRC --to "dsql:$HOST" --report r1-forward.md
+          echo "seconds=$(( $(date +%s) - START ))" >> "$GITHUB_OUTPUT"
+
+      - name: Rehearsal 1 · way back DSQL → MySQL, and round-trip check
+        env: { HOST: "${{ steps.cluster.outputs.host }}" }
+        run: |
+          dotnet run --project tools/DeliveryTracker.DataMove -c Release --no-build -- copy --from "dsql:$HOST" --to mysql:env:BACK --report r1-back.md
+          dotnet run --project tools/DeliveryTracker.DataMove -c Release --no-build -- check --from mysql:env:SRC --to mysql:env:BACK --report r1-roundtrip.md
+
+      - name: A copy over a target that has data is refused
+        env: { HOST: "${{ steps.cluster.outputs.host }}" }
+        run: |
+          set +e
+          dotnet run --project tools/DeliveryTracker.DataMove -c Release --no-build -- copy --from mysql:env:SRC --to "dsql:$HOST"
+          CODE=$?
+          set -e
+          echo "exit code $CODE (3 = refused)"
+          test "$CODE" -eq 3
+
+      - name: New work in the source (30 more days)
+        run: dotnet run --project tools/DeliveryTracker.DataMove -c Release --no-build -- seed --to mysql:env:SRC --days 30 --seed 2
+
+      - name: Rehearsal 2 · MySQL → DSQL (--replace)
+        id: r2
+        env: { HOST: "${{ steps.cluster.outputs.host }}" }
+        run: |
+          START=$(date +%s)
+          dotnet run --project tools/DeliveryTracker.DataMove -c Release --no-build -- copy --from mysql:env:SRC --to "dsql:$HOST" --replace --report r2-forward.md
+          echo "seconds=$(( $(date +%s) - START ))" >> "$GITHUB_OUTPUT"
+
+      - name: Rehearsal 2 · way back DSQL → MySQL, and round-trip check
+        env: { HOST: "${{ steps.cluster.outputs.host }}" }
+        run: |
+          dotnet run --project tools/DeliveryTracker.DataMove -c Release --no-build -- copy --from "dsql:$HOST" --to mysql:env:BACK --replace --report r2-back.md
+          dotnet run --project tools/DeliveryTracker.DataMove -c Release --no-build -- check --from mysql:env:SRC --to mysql:env:BACK --report r2-roundtrip.md
+
+      - name: Report
+        if: always()
+        env:
+          R1: ${{ steps.r1.outputs.seconds }}
+          R2: ${{ steps.r2.outputs.seconds }}
+        run: |
+          {
+            echo "# Migration rehearsal"
+            echo "* Rehearsal 1 copy to DSQL: ${R1:-?} s · Rehearsal 2: ${R2:-?} s"
+            for f in r1-forward r1-back r1-roundtrip r2-forward r2-back r2-roundtrip; do
+              echo
+              echo "# $f"
+              cat "$f.md" 2>/dev/null || echo "(not run)"
+            done
+          } >> "$GITHUB_STEP_SUMMARY"
+          cat "$GITHUB_STEP_SUMMARY"
+
+      - name: Delete temporary DSQL cluster
+        if: always() && steps.cluster.outputs.id != ''
+        run: |
+          aws dsql delete-cluster --identifier "${{ steps.cluster.outputs.id }}" --query status --output text
+          echo "Deleted ${{ steps.cluster.outputs.id }}"
