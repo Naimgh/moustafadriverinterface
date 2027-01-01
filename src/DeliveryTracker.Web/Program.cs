@@ -1,10 +1,11 @@
 using DeliveryTracker.Web.Components;
 using DeliveryTracker.Web.Components.Account;
-using DeliveryTracker.Web.Data;
-using DeliveryTracker.Web.Data.Entities;
+using DeliveryTracker.Core.Data;
+using DeliveryTracker.Core.Data.Entities;
 using DeliveryTracker.Web.Exports;
-using DeliveryTracker.Web.Services;
-using DeliveryTracker.Web.Services.Import;
+using DeliveryTracker.Web.Security;
+using DeliveryTracker.Core.Services;
+using DeliveryTracker.Core.Services.Import;
 using Microsoft.AspNetCore.Components.Authorization;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.HttpOverrides;
@@ -40,27 +41,7 @@ builder.Services.AddAuthentication(options =>
     })
     .AddIdentityCookies();
 
-builder.Services.AddIdentityCore<AppUser>(options =>
-    {
-        // كلمة سر بسيطة: 6 أحرف على الأقل، بدون شروط أرقام ورموز
-        options.Password.RequiredLength = 6;
-        options.Password.RequireDigit = false;
-        options.Password.RequireLowercase = false;
-        options.Password.RequireUppercase = false;
-        options.Password.RequireNonAlphanumeric = false;
-        options.Password.RequiredUniqueChars = 1;
-
-        // بعد 5 محاولات غلط الحساب بيتقفل 5 دقايق
-        options.Lockout.MaxFailedAccessAttempts = 5;
-        options.Lockout.DefaultLockoutTimeSpan = TimeSpan.FromMinutes(5);
-        options.Lockout.AllowedForNewUsers = true;
-
-        options.User.RequireUniqueEmail = false;
-        options.SignIn.RequireConfirmedAccount = false;
-
-        // مفاتيح أقصر حتى الجداول تزبط مع حدود الـ index بـ MySQL
-        options.Stores.MaxLengthForKeys = 128;
-    })
+builder.Services.AddIdentityCore<AppUser>(IdentitySetup.Configure) // القواعد بـ Core/Services/IdentitySetup.cs
     .AddRoles<IdentityRole>()
     .AddEntityFrameworkStores<AppDbContext>()
     .AddSignInManager()
@@ -92,6 +73,10 @@ builder.Services.AddDataProtection()
     .SetApplicationName("DeliveryTracker");
 
 // خدمات التطبيق
+// الساعة حسب المنطقة الزمنية بالإعدادات، والمستخدم الحالي (الخدمات بتتأكّد من صلاحيته)
+builder.Services.AddSingleton<IClock>(_ => new ZonedClock());
+builder.Services.AddHttpContextAccessor();
+builder.Services.AddScoped<ICurrentUser, WebCurrentUser>();
 builder.Services.AddScoped<SettingsService>();
 builder.Services.AddScoped<DriverService>();
 builder.Services.AddScoped<AreaService>();
@@ -143,8 +128,9 @@ try
 
     // المنطقة الزمنية من الإعدادات
     var settings = await scope.ServiceProvider.GetRequiredService<SettingsService>().GetAsync();
-    if (!AppClock.TrySet(settings.TimeZone))
-        app.Logger.LogWarning("المنطقة الزمنية {TimeZone} مش معروفة، منستعمل {Default}", settings.TimeZone, AppClock.Zone.Id);
+    var clock = app.Services.GetRequiredService<IClock>();
+    if (!clock.TrySetZone(settings.TimeZone))
+        app.Logger.LogWarning("المنطقة الزمنية {TimeZone} مش معروفة، منستعمل {Default}", settings.TimeZone, clock.Zone.Id);
 }
 catch (Exception ex)
 {

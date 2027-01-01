@@ -1,5 +1,15 @@
 <Solution>
   <Folder Name="/src/">
+    <Project Path="src/DeliveryTracker.Api/DeliveryTracker.Api.csproj" />
+    <Project Path="src/DeliveryTracker.Core/DeliveryTracker.Core.csproj" />
     <Project Path="src/DeliveryTracker.Web/DeliveryTracker.Web.csproj" />
+  </Folder>
+  <Folder Name="/tools/">
+    <Project Path="tools/DeliveryTracker.Bench/DeliveryTracker.Bench.csproj" />
+    <Project Path="tools/DeliveryTracker.DataMove/DeliveryTracker.DataMove.csproj" />
+    <Project Path="tools/DeliveryTracker.DbSetup/DeliveryTracker.DbSetup.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/DeliveryTracker.Tests/DeliveryTracker.Tests.csproj" />
   </Folder>
 </Solution>

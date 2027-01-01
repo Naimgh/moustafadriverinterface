@@ -11,21 +11,14 @@
     <!-- واجهة المستخدم -->
     <PackageReference Include="MudBlazor" Version="8.*" />
 
-    <!-- قاعدة البيانات: المزوّد الرسمي لـ MySQL مع EF Core 10 -->
-    <PackageReference Include="MySql.EntityFrameworkCore" Version="10.0.*" />
-    <!-- قراءة ملفات PDF (استيراد الطلبيات) -->
-    <PackageReference Include="PdfPig" Version="0.1.*" />
-
-    <!-- تصدير Excel -->
-    <PackageReference Include="ClosedXML" Version="0.105.*" />
-
-    <!-- تسجيل الدخول والمستخدمين -->
-    <PackageReference Include="Microsoft.AspNetCore.Identity.EntityFrameworkCore" Version="10.0.*" />
-
     <PackageReference Include="Microsoft.EntityFrameworkCore.Design" Version="10.0.*">
       <PrivateAssets>all</PrivateAssets>
       <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
     </PackageReference>
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\DeliveryTracker.Core\DeliveryTracker.Core.csproj" />
   </ItemGroup>
 
 </Project>

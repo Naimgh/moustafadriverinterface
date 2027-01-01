@@ -1,0 +1,30 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+
+  <!--
+    JSON API for the new React app. Runs locally with `dotnet run`
+    and unchanged on AWS Lambda (behind API Gateway HTTP API).
+    All business rules come from DeliveryTracker.Core.
+  -->
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <RootNamespace>DeliveryTracker.Api</RootNamespace>
+    <InvariantGlobalization>false</InvariantGlobalization>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Amazon.Lambda.AspNetCoreServer.Hosting" Version="1.*" />
+    <PackageReference Include="Microsoft.AspNetCore.OpenApi" Version="10.0.*" />
+    <!-- IAM sign-in tokens for Aurora DSQL (no database password) -->
+    <PackageReference Include="AWSSDK.DSQL" Version="4.*" />
+    <!-- One-time first-admin key kept in SSM Parameter Store on AWS -->
+    <PackageReference Include="AWSSDK.SimpleSystemsManagement" Version="4.*" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\DeliveryTracker.Core\DeliveryTracker.Core.csproj" />
+  </ItemGroup>
+
+</Project>

@@ -1,0 +1,3 @@
+{
+  "ConnectionString": "server=localhost;port=3306;database=deliverytracker_tests;user=YOUR_MYSQL_USER;password=CHANGE_ME"
+}

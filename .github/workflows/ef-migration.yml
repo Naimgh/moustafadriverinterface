@@ -1,0 +1,63 @@
+name: Generate EF migration
+
+# Push a branch named gen/<MigrationName> (for example gen/AddAuditLog).
+# This creates the migration with `dotnet ef` and commits it back to that same gen/ branch
+# (never to any other branch). Review it, then bring it into your working branch.
+
+on:
+  push:
+    branches: ['gen/**']
+
+permissions:
+  contents: write  # only used to commit the generated migration back to this gen/ branch
+
+jobs:
+  generate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      DOTNET_NOLOGO: true
+      # dotnet ef only builds the model; it never connects to this database
+      ConnectionStrings__Default: server=localhost;database=design_time;user=none;password=none
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Migration name from branch
+        id: name
+        run: |
+          NAME="${GITHUB_REF_NAME#gen/}"
+          if ! [[ "$NAME" =~ ^[A-Za-z][A-Za-z0-9]{2,80}$ ]]; then echo "Bad migration name: $NAME"; exit 1; fi
+          echo "name=$NAME" >> "$GITHUB_OUTPUT"
+
+      - name: Restore
+        run: dotnet restore DeliveryTracker.slnx
+
+      - name: Install dotnet-ef
+        run: dotnet tool install --global dotnet-ef --version "10.*"
+
+      - name: Add migration
+        env:
+          NAME: ${{ steps.name.outputs.name }}
+        run: |
+          dotnet ef migrations add "$NAME" \
+            --project src/DeliveryTracker.Core \
+            --startup-project src/DeliveryTracker.Web
+          dotnet ef migrations script --idempotent \
+            --project src/DeliveryTracker.Core \
+            --startup-project src/DeliveryTracker.Web \
+            --output migration.sql
+
+      - name: Commit the migration to this gen/ branch
+        env:
+          NAME: ${{ steps.name.outputs.name }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          mkdir -p artifacts && mv migration.sql "artifacts/$NAME.sql"
+          git add src/DeliveryTracker.Core/Migrations artifacts
+          git commit -m "Generated migration $NAME"
+          git push origin "HEAD:$GITHUB_REF_NAME"

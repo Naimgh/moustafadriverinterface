@@ -1,0 +1,105 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >
+  Delivery Tracker - lets GitHub Actions in ONE repository work in this AWS account without stored keys (OIDC).
+  P3: Aurora DSQL test clusters (branches spike/*). P4: deploy the dev environment with AWS CDK (branches deploy/*),
+  by assuming the CDK bootstrap roles (run `cdk bootstrap` once first, see docs/modernization/AWS_SETUP.md).
+
+Parameters:
+  GitHubRepo:
+    Type: String
+    Default: Naimgh/moustafadriverinterface
+    Description: owner/repository allowed to use the role
+  GitHubRepoWithIds:
+    Type: String
+    Default: Naimgh@15260870/moustafadriverinterface@1509202366
+    Description: >
+      The same repository as GitHub now names it in its tokens (owner@ownerId/repo@repoId).
+      The ids never change, so a renamed or re-created repository with the same name cannot use the role.
+  CreateOidcProvider:
+    Type: String
+    Default: "true"
+    AllowedValues: ["true", "false"]
+    Description: Set to false if this account already has the token.actions.githubusercontent.com identity provider
+
+Conditions:
+  MakeProvider: !Equals [!Ref CreateOidcProvider, "true"]
+
+Resources:
+  GitHubOidcProvider:
+    Type: AWS::IAM::OIDCProvider
+    Condition: MakeProvider
+    Properties:
+      Url: https://token.actions.githubusercontent.com
+      ClientIdList: [sts.amazonaws.com]
+
+  DeployRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: DeliveryTrackerGitHubDeploy
+      Description: Used by GitHub Actions of the Delivery Tracker repository (short-lived tokens, no keys)
+      MaxSessionDuration: 3600
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Federated: !Sub arn:${AWS::Partition}:iam::${AWS::AccountId}:oidc-provider/token.actions.githubusercontent.com
+            Action: sts:AssumeRoleWithWebIdentity
+            Condition:
+              StringEquals:
+                token.actions.githubusercontent.com:aud: sts.amazonaws.com
+              StringLike:
+                # Only runs from branches named spike/... or deploy/... in this repository (new and old GitHub formats)
+                token.actions.githubusercontent.com:sub:
+                  - !Sub repo:${GitHubRepoWithIds}:ref:refs/heads/spike/*
+                  - !Sub repo:${GitHubRepo}:ref:refs/heads/spike/*
+                  - !Sub repo:${GitHubRepoWithIds}:ref:refs/heads/deploy/*
+                  - !Sub repo:${GitHubRepo}:ref:refs/heads/deploy/*
+      Policies:
+        - PolicyName: DsqlSpikeOnly
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Sid: DsqlTestClustersInFrankfurt
+                Effect: Allow
+                Action:
+                  - dsql:CreateCluster
+                  - dsql:GetCluster
+                  - dsql:ListClusters
+                  - dsql:DeleteCluster
+                  - dsql:UpdateCluster
+                  - dsql:TagResource
+                  - dsql:ListTagsForResource
+                  - dsql:DbConnectAdmin
+                Resource: "*"
+                Condition:
+                  StringEquals:
+                    aws:RequestedRegion: eu-central-1
+              - Sid: DsqlServiceLinkedRoleOnce
+                Effect: Allow
+                Action: iam:CreateServiceLinkedRole
+                Resource: "*"
+                Condition:
+                  StringEquals:
+                    iam:AWSServiceName: dsql.amazonaws.com
+              - Sid: CdkDeployThroughBootstrapRoles
+                Effect: Allow
+                Action: sts:AssumeRole
+                Resource: !Sub arn:${AWS::Partition}:iam::${AWS::AccountId}:role/cdk-hnb659fds-*-${AWS::AccountId}-eu-central-1
+              - Sid: ReadDeliveryTrackerStacks
+                Effect: Allow
+                Action:
+                  - cloudformation:DescribeStacks
+                  - cloudformation:DescribeStackEvents
+                Resource: !Sub arn:${AWS::Partition}:cloudformation:eu-central-1:${AWS::AccountId}:stack/DeliveryTracker-*/*
+              - Sid: ReadUsageMetrics
+                Effect: Allow
+                Action:
+                  - cloudwatch:GetMetricData
+                  - cloudwatch:ListMetrics
+                Resource: "*"
+
+Outputs:
+  RoleArn:
+    Description: Put this value in GitHub > Settings > Secrets and variables > Actions > Variables, named AWS_ROLE_ARN
+    Value: !GetAtt DeployRole.Arn

@@ -85,7 +85,7 @@ dotnet run --launch-profile lan
 | شارة حمرا «غير متصلة» | تأكّد إنو خدمة MySQL شغّالة وكلمة السر صحيحة |
 | `Access denied for user` | أعد تنفيذ أوامر الخطوة 2 |
 | الموبايل ما بيفتح الصفحة | الجهازين على نفس الـ Wi-Fi، واسمح للبورت 5080 بالجدار الناري |
-| خطأ بـ `dotnet ef` | تأكّد إنك جوّا فولدر `src/DeliveryTracker.Web` |
+| خطأ بـ `dotnet ef` | تأكّد إنك جوّا فولدر `src/DeliveryTracker.Web` ومعك `--project ../DeliveryTracker.Core` (شوف المرحلة 13) |
 
 ## هيكل المشروع
 
@@ -426,3 +426,63 @@ dotnet run --launch-profile https
 
 تغيير صغير بالكود: إذا `ReverseProxy:Enabled = true` (على السيرفر بس)، التطبيق بيفهم إنو ورا nginx
 (HTTPS عند nginx)، وما بيعمل تحويل HTTPS بنفسو. على الكمبيوتر عندك ما تغيّر شي.
+
+---
+
+# المرحلة 13: تقسيم المشروع (تحضير للنقل على AWS)
+
+المشروع صار مقسوم لقسمين، بدون أي تغيير بطريقة الشغل:
+
+| المشروع | شو فيه |
+| --- | --- |
+| `src/DeliveryTracker.Core` | قاعدة البيانات، الـ Migrations، كل القواعد (الطلبيات، العمولة، التسكير، البحث، الاستيراد، Excel) |
+| `src/DeliveryTracker.Web` | الشاشات (Blazor)، تسجيل الدخول، والتشغيل |
+| `tests/DeliveryTracker.Tests` | اختبارات بتتأكّد إنو القواعد ما تغيّرت (شوف `tests/README.md`) |
+
+**الحماية صارت بالسيرفر كمان:** التسكير وفتحه، الدرايفرية، المناطق، الإعدادات والمستخدمين: الخدمات نفسها بترفضهم إذا المستخدم مش مدير، مش بس الزر مخبّى.
+
+**Migration جديد** (من فولدر `src/DeliveryTracker.Web`):
+
+```powershell
+dotnet ef migrations add اسم_التغيير --project ../DeliveryTracker.Core
+dotnet ef database update --project ../DeliveryTracker.Core
+```
+
+**الاختبارات** (من فولدر المشروع الرئيسي):
+
+```powershell
+dotnet test
+```
+
+الخطة الكاملة للنقل على AWS بفولدر `docs/modernization/`.
+
+---
+
+# المرحلة 14: الـ API (للواجهة الجديدة React ولـ AWS Lambda)
+
+مشروع جديد `src/DeliveryTracker.Api`. بيستعمل نفس القواعد ونفس قاعدة البيانات ونفس المستخدمين. تطبيق Blazor ما تغيّر.
+
+```powershell
+cd src\DeliveryTracker.Api
+copy ..\DeliveryTracker.Web\appsettings.Development.json .
+dotnet run
+```
+
+بيشتغل على **https://localhost:7090**. للتجربة: https://localhost:7090/health لازم يقول `ok`.
+كل العناوين والقواعد بـ `docs/modernization/API.md`.
+
+---
+
+# المرحلة 15: سجل التغييرات، حماية التعديل، ومنع التكرار
+
+- **سجل التغييرات:** كل إضافة، تعديل، تغيير حالة، أو حذف طلبية، وكل تسكير وفتح تسكير، بينحفظ مع اسم المستخدم والأرقام قبل وبعد (جدول `AuditLog`).
+- **حماية التعديل:** إذا موظفين فتحوا نفس الطلبية وعدّلوها بنفس الوقت، التاني بتطلعلو رسالة «حدا تاني عدّل هالطلبية» بدل ما يمحي تعديل الأوّل.
+- **منع التكرار (بالـ API):** إذا النت قطع وانبعتت نفس الطلبية مرّتين، بتنحفظ مرّة وحدة بس.
+
+**لازم تحدّث قاعدة البيانات مرّة وحدة** (من فولدر `src/DeliveryTracker.Web`):
+
+```powershell
+dotnet ef database update --project ../DeliveryTracker.Core
+```
+
+التغيير بيزيد بس (عمود وجدولين جداد)، ما بيمحي ولا بيغيّر شي من الموجود.

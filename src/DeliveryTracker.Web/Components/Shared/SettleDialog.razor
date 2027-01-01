@@ -78,7 +78,6 @@
     [Parameter, EditorRequired] public SettlementRow Row { get; set; } = default!;
     [Parameter] public DateTime Day { get; set; }
     [Parameter] public string CurrencySymbol { get; set; } = "$";
-    [Parameter] public string SettledBy { get; set; } = string.Empty;
 
     private decimal? _received;
     private string? _notes;
@@ -98,7 +97,7 @@
         _saving = true;
         try
         {
-            _error = await SettlementSvc.SettleAsync(Row.DriverId, Day, _received.Value, _notes, SettledBy);
+            _error = await SettlementSvc.SettleAsync(Row.DriverId, Day, _received.Value, _notes);
             if (_error is null) MudDialog.Close(DialogResult.Ok(true));
         }
         catch (Exception ex)

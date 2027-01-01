@@ -1,0 +1,145 @@
+name: DSQL spike
+
+# Phase P3. Push a branch named spike/<anything>. This workflow:
+#   1. creates a temporary Aurora DSQL cluster in eu-central-1 (deletion protection off, tagged),
+#   2. runs the Core business-rule tests against it (same tests as the MySQL CI),
+#   3. writes a report to the run summary,
+#   4. ALWAYS deletes the cluster at the end, even if something failed.
+# AWS access comes from the role in infra/bootstrap/github-deploy-role.yaml (no stored keys).
+
+on:
+  push:
+    branches: ['spike/**', '!spike/rehearsal*']   # spike/rehearsal-* runs migration-rehearsal.yml instead
+
+permissions:
+  id-token: write   # to get a short-lived AWS token through OIDC
+  contents: read
+
+concurrency:
+  group: dsql-spike
+  cancel-in-progress: false
+
+env:
+  AWS_REGION: eu-central-1
+  DOTNET_NOLOGO: true
+
+jobs:
+  spike:
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Build
+        run: |
+          dotnet restore DeliveryTracker.slnx
+          dotnet build DeliveryTracker.slnx --no-restore --configuration Release
+
+      - name: Show the GitHub identity presented to AWS (claims only, no signature)
+        run: |
+          TOKEN=$(curl -sS -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
+            "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=sts.amazonaws.com" | jq -r .value)
+          echo "$TOKEN" | cut -d. -f2 | tr '_-' '/+' | base64 -d 2>/dev/null \
+            | jq '{sub, aud, iss, repository, repository_owner, ref}' || true
+
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+          role-session-name: dsql-spike-${{ github.run_id }}
+
+      - name: Create temporary DSQL cluster
+        id: cluster
+        run: |
+          ID=$(aws dsql create-cluster --no-deletion-protection-enabled \
+                 --tags Project=DeliveryTracker,Purpose=spike,Run=${{ github.run_id }} \
+                 --query identifier --output text)
+          echo "id=$ID" >> "$GITHUB_OUTPUT"
+          echo "Cluster $ID created, waiting until ACTIVE..."
+          START=$(date +%s)
+          aws dsql wait cluster-active --identifier "$ID"
+          echo "created_seconds=$(( $(date +%s) - START ))" >> "$GITHUB_OUTPUT"
+          echo "host=$ID.dsql.${AWS_REGION}.on.aws" >> "$GITHUB_OUTPUT"
+
+      - name: Run business-rule tests on DSQL
+        id: tests
+        continue-on-error: true
+        env:
+          HOST: ${{ steps.cluster.outputs.host }}
+        run: |
+          TOKEN=$(aws dsql generate-db-connect-admin-auth-token --hostname "$HOST" --region "$AWS_REGION" --expires-in 3600)
+          echo "::add-mask::$TOKEN"
+          export DT_TEST_PROVIDER=postgres
+          export DT_TEST_DEDICATED=1
+          export DT_TEST_CONNECTION="Host=$HOST;Port=5432;Database=postgres;Username=admin;Password=$TOKEN;SSL Mode=Require;No Reset On Close=true;Include Error Detail=false"
+          dotnet test DeliveryTracker.slnx --no-build --configuration Release \
+            --logger "trx;LogFileName=dsql.trx" --results-directory TestResults \
+            2>&1 | tee test-output.txt   # API tests skip themselves: the API still uses MySQL
+
+      - name: Speed and cost test (200,000 synthetic orders + one busy day)
+        id: bench
+        continue-on-error: true
+        env:
+          HOST: ${{ steps.cluster.outputs.host }}
+          CLUSTER: ${{ steps.cluster.outputs.id }}
+        run: |
+          dotnet run --project tools/DeliveryTracker.Bench -c Release -- \
+            --endpoint "$HOST" --region "$AWS_REGION" --orders 200000 --report bench-report.md --window bench-window.txt
+          read -r START END < bench-window.txt || true   # the file has no final newline
+          echo "Waiting 6 minutes for CloudWatch to publish the DSQL usage of the busy day..."
+          sleep 360
+          QUERY=$(jq -n --arg c "$CLUSTER" '[ "TotalDPU","ComputeDPU","ReadDPU","WriteDPU","OccConflicts" ] | to_entries | map({
+            Id: ("m" + (.key|tostring)), Label: .value,
+            MetricStat: { Metric: { Namespace: "AWS/AuroraDSQL", MetricName: .value, Dimensions: [ { Name: "ClusterId", Value: $c } ] },
+                          Period: 60, Stat: "Sum" } })')
+          # a minute either side: CloudWatch counts in whole minutes
+          FROM=$(date -u -d "@$(( $(date -u -d "$START" +%s) - 60 ))" +%Y-%m-%dT%H:%M:00Z)
+          TO=$(date -u -d "@$(( $(date -u -d "$END" +%s) + 120 ))" +%Y-%m-%dT%H:%M:00Z)
+          aws cloudwatch get-metric-data --metric-data-queries "$QUERY" --start-time "$FROM" --end-time "$TO" > dpu.json
+          {
+            echo
+            echo "| DSQL usage of the busy day | Sum |"
+            echo "| --- | --- |"
+            jq -r '.MetricDataResults[] | "| \(.Label) | \(([.Values[]] | add // 0) * 1000 | round / 1000) |"' dpu.json
+            TOTAL=$(jq -r '[.MetricDataResults[] | select(.Label=="TotalDPU") | .Values[]] | add // 0' dpu.json)
+            echo
+            echo "* One busy day ≈ $TOTAL DPU → 30 days ≈ $(echo "$TOTAL * 30" | bc -l | xargs printf '%.0f') DPU per month (free tier: 100,000 DPU per month)"
+          } >> bench-report.md
+          cat bench-report.md
+
+      - name: Report
+        if: always()
+        env:
+          CREATED: ${{ steps.cluster.outputs.created_seconds }}
+        run: |
+          {
+            echo "## DSQL spike"
+            echo "* Cluster ready in ${CREATED:-?} s"
+            echo
+            echo "### Schema"
+            echo '```'
+            find . -name dsql-schema-report.txt -path '*Release*' -exec cat {} \; 2>/dev/null | head -80 || echo "no schema report"
+            echo '```'
+            echo "### Tests"
+            echo '```'
+            grep -E "\[FAIL\]|Passed!|Failed!|Skipped!" test-output.txt | head -60 || true
+            echo '```'
+            echo
+            cat bench-report.md 2>/dev/null || echo "(no speed report)"
+            echo
+            echo "### Failure details"
+            echo '```'
+            grep -A6 -E "\[FAIL\]" test-output.txt | grep -vE "^\s*$" | head -150 || true
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          cat "$GITHUB_STEP_SUMMARY"
+
+      - name: Delete temporary DSQL cluster
+        if: always() && steps.cluster.outputs.id != ''
+        run: |
+          aws dsql delete-cluster --identifier "${{ steps.cluster.outputs.id }}" --query status --output text
+          echo "Deleted ${{ steps.cluster.outputs.id }}"

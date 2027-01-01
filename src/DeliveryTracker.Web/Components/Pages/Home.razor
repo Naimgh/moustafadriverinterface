@@ -1,4 +1,5 @@
 @page "/"
+@inject IClock Clock
 @inject IDbContextFactory<AppDbContext> DbFactory
 @inject OrderService OrderSvc
 @inject SettingsService SettingsSvc
@@ -58,7 +59,7 @@
 </MudGrid>
 
 <MudText Typo="Typo.body2" Class="mt-4 mud-text-secondary">
-    أرقام اليوم (@OrderService.Today.ToString("yyyy-MM-dd")). الصافي = المقبوض من الطلبيات الواصلة ناقص عمولة الدرايفرية.
+    أرقام اليوم (@Clock.Today.ToString("yyyy-MM-dd")). الصافي = المقبوض من الطلبيات الواصلة ناقص عمولة الدرايفرية.
 </MudText>
 
 @code {
@@ -97,7 +98,7 @@
             _dbOk = true;
 
             _settings = await SettingsSvc.GetAsync();
-            _summary = await OrderSvc.GetDaySummaryAsync(OrderService.Today);
+            _summary = await OrderSvc.GetDaySummaryAsync(Clock.Today);
         }
         catch (Exception ex)
         {

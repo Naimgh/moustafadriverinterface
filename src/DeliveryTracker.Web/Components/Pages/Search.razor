@@ -138,7 +138,7 @@ else
             <MudTd DataLabel="المبلغ">@_settings.Money(context.Amount)</MudTd>
             <MudTd DataLabel="الدرايفر">@context.Driver?.Name</MudTd>
             <MudTd DataLabel="الحالة">
-                <MudChip T="string" Size="Size.Small" Color="@OrderStatusInfo.ColorOf(context.Status)">
+                <MudChip T="string" Size="Size.Small" Color="@OrderStatusColors.ColorOf(context.Status)">
                     @OrderStatusInfo.Label(context.Status)
                 </MudChip>
             </MudTd>

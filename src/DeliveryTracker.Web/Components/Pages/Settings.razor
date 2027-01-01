@@ -80,7 +80,7 @@ else
                                   Immediate="true"
                                   Class="mb-2 ltr-input" />
 
-                    @if (AppClock.Resolve(_model.TimeZone) is { } zone)
+                    @if (ZonedClock.Resolve(_model.TimeZone) is { } zone)
                     {
                         <MudText Typo="Typo.body2" Class="mud-text-secondary">
                             الساعة هلّق بهالمنطقة:
@@ -140,7 +140,7 @@ else
         await _form.Validate();
         if (!_form.IsValid) return;
 
-        if (AppClock.Resolve(_model.TimeZone) is null)
+        if (ZonedClock.Resolve(_model.TimeZone) is null)
         {
             Snackbar.Add("اسم المنطقة الزمنية مش معروف. جرّب Asia/Beirut.", Severity.Warning);
             return;

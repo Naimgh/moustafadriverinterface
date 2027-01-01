@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Delivery Tracker</title>
+  <style>
+    body { font-family: system-ui, "Segoe UI", Tahoma, sans-serif; background: #f5f6f8; color: #1f2937; margin: 0; display: grid; place-items: center; min-height: 100vh; }
+    main { background: #fff; padding: 2rem 2.5rem; border-radius: 12px; box-shadow: 0 2px 12px rgba(0,0,0,.08); max-width: 28rem; }
+    h1 { margin-top: 0; font-size: 1.4rem; }
+    .ok { color: #047857; } .bad { color: #b91c1c; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>Delivery Tracker</h1>
+    <p>النسخة الجديدة على AWS قيد التحضير.</p>
+    <p>حالة الخدمة: <strong id="status">…</strong></p>
+  </main>
+  <script>
+    fetch('/api/v1/auth/setup-status', { credentials: 'same-origin' })
+      .then(r => { if (!r.ok) throw new Error(r.status); return r.json(); })
+      .then(() => { const s = document.getElementById('status'); s.textContent = 'شغّالة'; s.className = 'ok'; })
+      .catch(() => { const s = document.getElementById('status'); s.textContent = 'مش شغّالة'; s.className = 'bad'; });
+  </script>
+</body>
+</html>
